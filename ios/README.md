@@ -92,8 +92,12 @@ iPhone দিয়ে login করলে Android app-এর login বন্ধ 
 - **More → সমস্যার তথ্য:** সমস্যা হলে এই page-এর screenshot পাঠান।
   এতে password বা SMS-এর লেখা থাকে না।
 - **Demo:** আসল router ছাড়া design দেখতে More → Demo দেখুন।
-- **Huawei DG8245W2:** iPhone version-এ শীঘ্রই আসছে। এখন Huawei-র
-  জন্য Android app ব্যবহার করুন।
+- **Huawei DG8245W2 (v1.4 থেকে):** উপরের Huawei button চাপলেই login
+  page আসবে (username সাধারণত `admin`, IP সাধারণত 192.168.1.1)।
+  Fiber/DSL signal, WAN IP, connected device, Wi-Fi তথ্য/QR, live
+  speed আর Reboot (confirm চাইবে) — সব iPhone থেকেই হবে। Huawei-তে
+  SIM নেই বলে SMS নেই, Band lock/Preset-ও নেই। বারবার ভুল password
+  দেবেন না — Huawei login বন্ধ করে দেয়।
 
 ## সমস্যা হলে
 
@@ -127,3 +131,10 @@ iPhone দিয়ে login করলে Android app-এর login বন্ধ 
 হয়ে আগেরটা `Router Control-backup` নামে backup রেখে নিজে বদলে
 যাবে, তারপর app আবার চালাতে হবে। কোনো password/router তথ্য
 GitHub-এ পাঠানো হয় না।
+
+## v1.4 — Huawei DG8245W2 support
+Android v1.7-এর Huawei endpoint/parser দিয়েই iPhone-এ Huawei login,
+Fiber (optical Rx/Tx) / DSL health, WAN, Devices, Wi-Fi, More তথ্য,
+live speed (counter delta, প্রতি ~২ সেকেন্ড) আর confirm-first Reboot
+যোগ হয়েছে। Login একবারই চেষ্টা হয় (lock এড়াতে); session না আটকালে
+app সৎভাবে জানিয়ে diagnostics screenshot চাইবে।

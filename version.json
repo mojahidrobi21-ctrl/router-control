@@ -6,8 +6,8 @@
     "notesBn": "Huawei DG8245W2-এর full support: Fiber/DSL signal, WAN IP, connected device, Wi-Fi তথ্য, live speed আর Reboot এখন Huawei-তেও কাজ করবে।"
   },
   "ios": {
-    "version": "1.3",
+    "version": "1.4",
     "scriptUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl.js",
-    "notesBn": "GitHub update system চালু হলো। নতুন version এলে app নিজেই জানাবে ও update করে দেবে।"
+    "notesBn": "Huawei DG8245W2 এখন iPhone-এও চলবে: Fiber/DSL signal, WAN IP, connected device, Wi-Fi তথ্য, live speed আর Reboot। উপরের Huawei button চেপে login করুন।"
   }
 }

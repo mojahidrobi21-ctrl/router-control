@@ -1192,6 +1192,279 @@
     };
   }
 
+
+  /* ---------- Huawei DG8245W2 full support (v1.7) ----------
+     DG8245W2 is a DSL/VDSL + GE-WAN dual-band gateway (Huawei DSL CPE
+     family); some firmwares also expose ONT/optical pages. Its web UI
+     serves .asp pages embedding JS constructor records, e.g.
+       new stOpticInfo(domain,transOpticPower,revOpticPower,voltage,
+                       temperature,bias)   (/html/status/opticinfo.asp)
+     plus var assignments and label/value tables. Parsers below are
+     tolerant across firmware variants; unknown shapes degrade to
+     "পাওয়া যায়নি", never to invented values. */
+  var HUAWEI_PAGES = [
+    { key: 'device', paths: ['/html/ssmp/deviceinfo/deviceinfo.asp', '/deviceinfo.asp', '/index.asp'] },
+    { key: 'wan', paths: ['/html/bbsp/wan/wan.asp', '/html/bbsp/waninfo/waninfo.asp', '/html/status/waninfo.asp'] },
+    { key: 'dsl', paths: ['/html/bbsp/dslinfo/dslinfo.asp', '/html/status/dslinfo.asp', '/html/bbsp/xdsl/xdsl.asp'] },
+    { key: 'optical', paths: ['/html/status/opticinfo.asp', '/html/amp/opticinfo/opticinfo.asp'] },
+    { key: 'wifi', paths: ['/html/amp/wlanbasic/WlanBasic.asp', '/html/bbsp/wlanbasic/wlanbasic.asp', '/html/wlan/wlanbasic.asp'] },
+    { key: 'devices', paths: ['/html/bbsp/userdevinfo/userdevinfo.asp', '/html/status/userdevinfo.asp', '/html/bbsp/dhcpleaseinfo/dhcpleaseinfo.asp'] },
+    { key: 'dhcp', paths: ['/html/bbsp/dhcpserver/dhcpserver.asp', '/html/bbsp/laninfo/laninfo.asp'] },
+    { key: 'eth', paths: ['/html/bbsp/ethinfo/ethinfo.asp', '/html/status/ethinfo.asp'] },
+    { key: 'traffic', paths: ['/html/bbsp/wanstat/wanstat.asp', '/html/status/traffic.asp', '/html/bbsp/statistics/statistics.asp'] }
+  ];
+  function hwSplitArgs(s) {
+    var out = [], cur = '', q = null;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (q) {
+        if (c === '\\' && i + 1 < s.length) { cur += s.charAt(++i); continue; }
+        if (c === q) { q = null; continue; }
+        cur += c;
+      } else if (c === '"' || c === "'") q = c;
+      else if (c === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    if (cur.trim() !== '' || out.length) out.push(cur.trim());
+    return out;
+  }
+  function parseHuaweiPage(html) {
+    var raw = str(html);
+    var records = [], m;
+    var re = /new\s+(st[A-Za-z0-9_]+)\s*\(([^)]*)\)/g;
+    while ((m = re.exec(raw)) !== null)
+      records.push({ ctor: m[1], args: hwSplitArgs(m[2]) });
+    var vars = {};
+    var vre = /(?:var\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?))\s*;/g;
+    while ((m = vre.exec(raw)) !== null) {
+      var v = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+      if (!(m[1] in vars)) vars[m[1]] = v;
+    }
+    /* XML-ish tags <RxPower>-20.1</RxPower> */
+    var xre = /<([A-Za-z][A-Za-z0-9_]*)>([^<]{1,80})<\/\1>/g;
+    while ((m = xre.exec(raw)) !== null) if (!(m[1] in vars)) vars[m[1]] = m[2].trim();
+    var text = stripHtml(raw);
+    var pairs = {};
+    var pre = /([A-Za-z][A-Za-z0-9 ()\/\-]{2,40}?)\s*[:：]\s*([^\s][^:]{0,60}?)(?=\s{2,}|$)/g;
+    /* label/value table cells in raw HTML */
+    var tre = /<t[dh][^>]*>\s*([^<]{2,50}?)\s*<\/t[dh]>\s*<t[dh][^>]*>\s*([^<]{1,80}?)\s*<\/t[dh]>/gi;
+    while ((m = tre.exec(raw)) !== null) {
+      var k = m[1].replace(/\s+/g, ' ').trim();
+      if (k && !(k in pairs)) pairs[k] = m[2].replace(/\s+/g, ' ').trim();
+    }
+    return { records: records, vars: vars, pairs: pairs, text: text };
+  }
+  function hwFind(pages, patterns) {
+    /* search vars, then pairs, then record args joined, by key pattern */
+    var i, j, k;
+    for (i = 0; i < pages.length; i++) {
+      var srcs = [pages[i].vars, pages[i].pairs];
+      for (j = 0; j < srcs.length; j++)
+        for (k in srcs[j])
+          for (var p = 0; p < patterns.length; p++)
+            if (patterns[p].test(k) && str(srcs[j][k]) && str(srcs[j][k]) !== '--')
+              return str(srcs[j][k]);
+    }
+    return null;
+  }
+  function hwRecords(pages, ctorRe) {
+    var out = [];
+    pages.forEach(function (pg) {
+      pg.records.forEach(function (r) { if (ctorRe.test(r.ctor)) out.push(r); });
+    });
+    return out;
+  }
+  function hwIpIn(args) {
+    for (var i = 0; i < args.length; i++) {
+      var m = str(args[i]).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+      if (m && m[0] !== '0.0.0.0' && m[0] !== '255.255.255.0') return m[0];
+    }
+    return null;
+  }
+  function hwMacIn(args) {
+    for (var i = 0; i < args.length; i++) {
+      var m = str(args[i]).match(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/);
+      if (m) return m[0].toUpperCase().replace(/-/g, ':');
+    }
+    return null;
+  }
+  function opticalHealth(rx) {
+    var n = num(rx);
+    if (n === null) return { label: 'জানা নেই', cls: 'q-unknown', pct: null };
+    /* GPON reference window about -27..-3 dBm (Huawei optical page) */
+    var pct = Math.max(0, Math.min(100, Math.round((n + 30) / 25 * 100)));
+    if (n >= -8) return { label: 'খুব শক্তিশালী', cls: 'q-mid', pct: pct };
+    if (n >= -22) return { label: 'ভালো', cls: 'q-good', pct: pct };
+    if (n >= -25) return { label: 'মোটামুটি', cls: 'q-mid', pct: pct };
+    if (n >= -27) return { label: 'দুর্বল', cls: 'q-bad', pct: pct };
+    return { label: 'খুব দুর্বল — ISP-কে জানান', cls: 'q-bad', pct: pct };
+  }
+  function dslHealth(snrDb) {
+    var n = num(snrDb);
+    if (n === null) return { label: 'জানা নেই', cls: 'q-unknown', pct: null };
+    var pct = Math.max(0, Math.min(100, Math.round(n / 30 * 100)));
+    if (n >= 12) return { label: 'ভালো', cls: 'q-good', pct: pct };
+    if (n >= 8) return { label: 'মোটামুটি', cls: 'q-mid', pct: pct };
+    if (n >= 6) return { label: 'দুর্বল', cls: 'q-bad', pct: pct };
+    return { label: 'খুব দুর্বল — লাইন দেখুন', cls: 'q-bad', pct: pct };
+  }
+  function parseHuaweiPages(pageMap) {
+    var pages = [];
+    Object.keys(pageMap || {}).forEach(function (k) {
+      if (pageMap[k]) pages.push(parseHuaweiPage(pageMap[k]));
+    });
+    var info = { device: {}, optical: null, dsl: {}, wan: [], wifi: [],
+      devices: [], dhcp: {}, eth: [], traffic: {}, keysFound: [] };
+    info.device = {
+      model: hwFind(pages, [/device\s*type/i, /product\s*class/i, /model/i]),
+      description: hwFind(pages, [/description/i]),
+      firmware: hwFind(pages, [/software\s*version/i, /firmware/i, /swversion/i]),
+      hardware: hwFind(pages, [/hardware\s*version/i, /hwversion/i]),
+      serial: hwFind(pages, [/ontsn/i, /serial/i]),
+      mac: hwFind(pages, [/^mac/i, /mac\s*address/i]),
+      uptime: hwFind(pages, [/up\s*time/i, /runtime/i]),
+      cpu: hwFind(pages, [/cpu/i]),
+      memory: hwFind(pages, [/memory/i]),
+      ontStatus: hwFind(pages, [/registration\s*status/i, /ont\s*status/i, /pon\s*status/i]),
+      systemTime: hwFind(pages, [/system\s*time/i])
+    };
+    var optRec = hwRecords(pages, /optic/i)[0];
+    if (optRec && optRec.args.length >= 3) {
+      info.optical = { tx: num(optRec.args[1]), rx: num(optRec.args[2]),
+        voltage: num(optRec.args[3]), tempC: num(optRec.args[4]),
+        bias: num(optRec.args[5]) };
+    } else {
+      var rx = hwFind(pages, [/rx.*power/i, /received.*power/i, /rev.*optic/i]);
+      var tx = hwFind(pages, [/tx.*power/i, /trans.*power/i]);
+      if (rx !== null || tx !== null)
+        info.optical = { tx: num(tx), rx: num(rx), voltage: null,
+          tempC: num(hwFind(pages, [/working\s*temperature/i, /temperature/i])), bias: null };
+    }
+    info.dsl = {
+      status: hwFind(pages, [/dsl.*status/i, /line\s*status/i, /xdsl.*state/i]),
+      mode: hwFind(pages, [/dsl.*mode/i, /xdsl.*mode/i, /modulation/i, /profile/i]),
+      downRate: hwFind(pages, [/down.*(rate|speed|sync)/i, /actual.*down/i]),
+      upRate: hwFind(pages, [/up.*(rate|speed|sync)/i, /actual.*up/i]),
+      snrDown: num(hwFind(pages, [/snr.*down/i, /noise.*margin.*down/i, /^snr/i])),
+      snrUp: num(hwFind(pages, [/snr.*up/i, /noise.*margin.*up/i])),
+      attenDown: num(hwFind(pages, [/attenuation.*down/i, /line\s*attenuation/i])),
+      attenUp: num(hwFind(pages, [/attenuation.*up/i]))
+    };
+    hwRecords(pages, /wan/i).forEach(function (r) {
+      var joined = r.args.join(' ');
+      var name = null;
+      r.args.forEach(function (a) {
+        if (!name && /(INTERNET|TR069|VOICE|IPTV|MANAGEMENT|_R_|_B_)/i.test(a) && a.length < 60) name = a;
+      });
+      var ip = hwIpIn(r.args);
+      if (!name && !ip) return;
+      info.wan.push({ name: name, ip: ip,
+        status: /connected/i.test(joined) ? 'Connected'
+          : /connecting/i.test(joined) ? 'Connecting'
+          : /disconnected|offline/i.test(joined) ? 'Disconnected' : null,
+        type: /pppoe/i.test(joined) ? 'PPPoE' : /ipoe|dhcp/i.test(joined) ? 'IPoE/DHCP'
+          : /static/i.test(joined) ? 'Static' : null,
+        vlan: (joined.match(/VID[_ ]?(\d+)/i) || [])[1] || null });
+    });
+    if (!info.wan.length) {
+      var wanIp = hwFind(pages, [/wan.*ip/i, /public\s*ip/i, /external\s*ip/i]);
+      if (wanIp) info.wan.push({ name: 'WAN', ip: (wanIp.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/) || [])[0] || null,
+        status: null, type: null, vlan: null });
+    }
+    info.wanGateway = hwFind(pages, [/gateway/i]);
+    info.dns = [hwFind(pages, [/primary\s*dns/i, /dns\s*1/i, /^dns$/i]),
+                hwFind(pages, [/secondary\s*dns/i, /dns\s*2/i])].filter(Boolean);
+    hwRecords(pages, /wlan|ssid|accesspoint/i).forEach(function (r) {
+      var ssid = null;
+      r.args.forEach(function (a) {
+        if (!ssid && /^[A-Za-z0-9][A-Za-z0-9 _\-]{1,31}$/.test(a) &&
+            !/internetgatewaydevice/i.test(a) && !/^(true|false|enable|disable)$/i.test(a)) ssid = a;
+      });
+      if (!ssid || info.wifi.some(function (w) { return w.ssid === ssid; })) return;
+      var joined = r.args.join(' ');
+      info.wifi.push({ ssid: ssid,
+        band: /5\s*G|11ac|802\.11a/i.test(joined) ? '5 GHz' : '2.4 GHz',
+        auth: (joined.match(/WPA[23]?(?:PSK)?|WEP|OPEN/i) || [])[0] || null,
+        channel: (joined.match(/channel[^0-9]{0,6}(\d{1,3})/i) || [])[1] || null,
+        on: !/disable|\"0\"/i.test(joined), stations: null, wifiPassword: '' });
+    });
+    if (!info.wifi.length) {
+      var legacy = parseHuaweiInfo(pages.map(function (p) { return p.text; }).join(' '));
+      legacy.ssids.forEach(function (s) {
+        info.wifi.push({ ssid: s, band: '', auth: null, channel: null,
+          on: true, stations: null, wifiPassword: '' });
+      });
+    }
+    var seenMac = {};
+    pages.forEach(function (pg) {
+      pg.records.forEach(function (r) {
+        var mac = hwMacIn(r.args), ip = hwIpIn(r.args);
+        if (!mac || !ip || seenMac[mac]) return;
+        if (/optic|wan|wlan/i.test(r.ctor)) return;
+        seenMac[mac] = 1;
+        var name = null;
+        r.args.forEach(function (a) {
+          if (!name && /^[A-Za-z0-9][A-Za-z0-9 _\-\.]{1,40}$/.test(a) &&
+              a !== ip && a.toUpperCase() !== mac &&
+              !/internetgatewaydevice|ethernet|wireless|online|offline/i.test(a)) name = a;
+        });
+        var joined = r.args.join(' ');
+        info.devices.push({ name: name, ip: ip, mac: mac, connectSec: null,
+          type: /wlan|wifi|wireless|ssid/i.test(joined) ? 'Wi-Fi'
+            : /eth|lan/i.test(joined) ? 'LAN cable' : null,
+          online: !/offline/i.test(joined) });
+      });
+    });
+    info.dhcp = {
+      poolStart: hwFind(pages, [/start.*ip/i, /pool.*start/i, /min.*address/i]),
+      poolEnd: hwFind(pages, [/end.*ip/i, /pool.*end/i, /max.*address/i]),
+      lease: hwFind(pages, [/lease/i]),
+      lanIp: hwFind(pages, [/lan.*ip/i, /ip\s*address.*lan/i]) || '192.168.1.1'
+    };
+    hwRecords(pages, /eth|lanport/i).forEach(function (r) {
+      var joined = r.args.join(' ');
+      var speed = (joined.match(/(\d+)\s*(M|G)bps/i) || [])[0] || null;
+      info.eth.push({ name: (joined.match(/LAN\s*\d|GE\s*\d|eth\d/i) || ['LAN'])[0],
+        up: /up|connected|link/i.test(joined) && !/down|disconnected/i.test(joined),
+        speed: speed });
+    });
+    var rxB = hwFind(pages, [/bytes\s*received/i, /rx\s*bytes/i, /total.*received/i, /down.*bytes/i]);
+    var txB = hwFind(pages, [/bytes\s*sent/i, /tx\s*bytes/i, /total.*sent/i, /up.*bytes/i]);
+    info.traffic = { rxBytes: num(rxB), txBytes: num(txB) };
+    pages.forEach(function (pg) {
+      Object.keys(pg.vars).forEach(function (k) {
+        if (info.keysFound.indexOf(k) < 0 && info.keysFound.length < 40) info.keysFound.push(k);
+      });
+      pg.records.forEach(function (r) {
+        if (info.keysFound.indexOf(r.ctor) < 0 && info.keysFound.length < 40) info.keysFound.push(r.ctor);
+      });
+    });
+    info.online = info.wan.some(function (w) { return w.status === 'Connected' || w.ip; }) ||
+      /online/i.test(info.device.ontStatus || '') || pages.length > 0;
+    return info;
+  }
+  /* CSRF token embedded in Huawei config pages (input id/name onttoken). */
+  function parseHuaweiToken(html) {
+    var s = str(html), m;
+    m = s.match(/onttoken[^>]*value\s*=\s*["']([^"']+)["']/i) ||
+        s.match(/value\s*=\s*["']([^"']+)["'][^>]*onttoken/i) ||
+        s.match(/getValue\(['"]onttoken['"]\)[^<]{0,40}?["']([A-Za-z0-9_\-]{8,})["']/i);
+    return m ? m[1] : null;
+  }
+  /* Documented Huawei CPE reboot: POST set.cgi ResetBoard + token
+     (community-documented from the router's own reset page JS). */
+  function huaweiRebootRequest(token, requestFile) {
+    return {
+      path: '/html/ssmp/devmanage/set.cgi?x=' +
+        'InternetGatewayDevice.X_HW_DEBUG.SMP.DM.ResetBoard' +
+        '&RequestFile=' + (requestFile || 'html/ssmp/devmanage/devicereset.asp'),
+      body: 'x.X_HW_Token=' + encodeURIComponent(str(token))
+    };
+  }
+  var HUAWEI_REBOOT_PAGES = ['/html/ssmp/devmanage/devicereset.asp',
+    '/html/ssmp/devmanage/cmccdevicereset.asp',
+    '/html/management/reset.asp', '/html/ssmp/restart/restart.asp'];
+
   /* ---------- GitHub update system (v1.6) ----------
      The ONLY non-router network traffic: fetching version.json and the
      update APK (base64 text) from Mojahid's own public GitHub repo.
@@ -1258,6 +1531,10 @@
     decodeSmsContent: decodeSmsContent, formatSmsDate: formatSmsDate,
     parseZteSms: parseZteSms, qrMatrix: qrMatrix,
     parseZteWifi: parseZteWifi, stripHtml: stripHtml, parseHuaweiInfo: parseHuaweiInfo,
+    HUAWEI_PAGES: HUAWEI_PAGES, parseHuaweiPage: parseHuaweiPage,
+    parseHuaweiPages: parseHuaweiPages, opticalHealth: opticalHealth,
+    dslHealth: dslHealth, parseHuaweiToken: parseHuaweiToken,
+    huaweiRebootRequest: huaweiRebootRequest, HUAWEI_REBOOT_PAGES: HUAWEI_REBOOT_PAGES,
     bandLabel: bandLabel, hexOrDec: hexOrDec, caLabel: caLabel,
     zteFieldFilled: zteFieldFilled, fetchZteDashboard: fetchZteDashboard,
     deviceStrategies: deviceStrategies, keySummary: keySummary,

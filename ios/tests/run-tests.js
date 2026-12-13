@@ -51,6 +51,78 @@ function makeRouter() {
     if (u.pathname === '/') {
       return { status: 200, body: '<html>ZTE</html>', cookies: [{ name: 'sess', value: 's1' }] };
     }
+    /* ---- simulated Huawei DG8245W2 (192.168.1.1) ---- */
+    if (u.host === '192.168.1.1') {
+      const hwPages = {
+        '/html/ssmp/deviceinfo/deviceinfo.asp':
+          '<html><script>var DeviceType="DG8245W2";' +
+          'var SoftwareVersion="V5R021C00S050";' +
+          'var HardwareVersion="VER.A";</script>' +
+          '<table><tr><td>Serial Number</td><td>HWTC12345678</td></tr>' +
+          '<tr><td>Uptime</td><td>3 days 04:12:33</td></tr></table></html>',
+        '/html/bbsp/wan/wan.asp':
+          '<html><script>new stWanInfo("InternetGatewayDevice.WANDevice.1",' +
+          '"INTERNET_R_VID_100","Connected","PPPoE","203.0.113.5");</script>' +
+          '<table><tr><td>Primary DNS</td><td>8.8.8.8</td></tr></table></html>',
+        '/html/status/opticinfo.asp':
+          '<html><script>new stOpticInfo("InternetGatewayDevice.X_HW_Optic",' +
+          '"2.50","-19.50","3.30","41","12");</script>Optical</html>',
+        '/html/amp/wlanbasic/WlanBasic.asp':
+          '<html><script>new stWlanInfo("InternetGatewayDevice.LANDevice.1",' +
+          '"Mojahid-Huawei-5G","WPA2PSK","channel 36","5G");</script></html>',
+        '/html/bbsp/userdevinfo/userdevinfo.asp':
+          '<html><script>new stUserDevInfo("InternetGatewayDevice.LANDevice.1",' +
+          '"Mojahid-iPhone","192.168.1.101","AA:BB:CC:DD:EE:09","Wireless");' +
+          '</script></html>',
+        '/html/bbsp/dhcpserver/dhcpserver.asp':
+          '<html><table><tr><td>LAN IP Address</td><td>192.168.1.1</td></tr>' +
+          '<tr><td>Start IP Address</td><td>192.168.1.100</td></tr>' +
+          '<tr><td>End IP Address</td><td>192.168.1.200</td></tr></table></html>',
+        '/html/bbsp/ethinfo/ethinfo.asp':
+          '<html><script>new stEthInfo("LAN1","Connected","1000Mbps");</script></html>',
+        '/html/ssmp/devmanage/devicereset.asp':
+          '<html><input type="hidden" name="onttoken" value="hw-token-123456"></html>'
+      };
+      if (u.pathname === '/asp/GetRandCount.asp') {
+        return { status: 200, body: 'rand-token-abc',
+          cookies: [{ name: 'Cookie', value: 'rand-token-abc' }] };
+      }
+      if (u.pathname === '/login.cgi') {
+        const params = new URLSearchParams(body || '');
+        const okLogin = params.get('UserName') === 'admin' &&
+          params.get('PassWord') ===
+            Buffer.from(PASSWORD, 'utf8').toString('base64');
+        if (okLogin) {
+          router.hwLoggedIn = true;
+          return { status: 200, body: '<html>main page</html>',
+            cookies: [{ name: 'Cookie', value: 'hw-session-1' }] };
+        }
+        return { status: 200,
+          body: '<html>login.asp UserName PassWord</html>', cookies: [] };
+      }
+      if (u.pathname.includes('set.cgi')) {
+        assert((body || '').includes('hw-token-123456'), 'reboot token sent');
+        router.hwRebooted = true;
+        return { status: 200, body: '<html>ok</html>', cookies: [] };
+      }
+      if (u.pathname === '/html/bbsp/wanstat/wanstat.asp') {
+        if (!router.hwLoggedIn) {
+          return { status: 200, body: '<html>login.asp UserName</html>', cookies: [] };
+        }
+        return { status: 200, cookies: [], body:
+          '<html><table><tr><td>Bytes Received</td><td>' +
+          router.hwRx + '</td></tr><tr><td>Bytes Sent</td><td>' +
+          router.hwTx + '</td></tr></table></html>' };
+      }
+      if (!router.hwLoggedIn) {
+        return { status: 200, body: '<html>login.asp UserName PassWord</html>',
+          cookies: [] };
+      }
+      if (hwPages[u.pathname]) {
+        return { status: 200, body: hwPages[u.pathname], cookies: [] };
+      }
+      return { status: 404, body: 'not found', cookies: [] };
+    }
     if (u.pathname.endsWith('goform_get_cmd_process')) {
       const cmd = u.searchParams.get('cmd') || '';
       if (cmd === 'LD' || cmd.includes('LD')) {
@@ -126,7 +198,10 @@ function makeRouter() {
     }
     return { status: 404, body: 'not found', cookies: [] };
   }
-  return { handle, log, fields, isLoggedIn: () => loggedIn };
+  const router = { handle, log, fields, isLoggedIn: () => loggedIn,
+    hwLoggedIn: false, hwRebooted: false,
+    hwRx: 1073741824, hwTx: 268435456 };
+  return router;
 }
 
 /* ---------- mocked Scriptable environment ---------- */
@@ -170,7 +245,8 @@ function makeEnv(router, opts) {
       if (router.failLive && this.url.includes('realtime_rx_thrpt')) {
         throw new Error('The request timed out.');
       }
-      assert(this.url.startsWith('http://192.168.0.1'),
+      assert(this.url.startsWith('http://192.168.0.1') ||
+        this.url.startsWith('http://192.168.1.1'),
         'only router IP contacted: ' + this.url);
       const r = router.handle(this.method || 'GET', this.url, this.body);
       this.response = {
@@ -284,7 +360,7 @@ function makeEnv(router, opts) {
       html.includes('.tab{') && html.includes('min-height:48px'));
     ok('no horizontal scroll guard',
       html.includes('overflow-x:hidden'));
-    ok('version label iOS v1.3', html.includes('Router Control iOS v1.3-ios'));
+    ok('version label iOS v1.4', html.includes('Router Control iOS v1.4-ios'));
   }
 
   /* full login + dashboard */
@@ -392,15 +468,86 @@ function makeEnv(router, opts) {
     ok('preset success message', html.includes('Band 3 lock চালু হয়েছে'));
   }
 
-  /* Huawei labelled coming soon, no fake login */
+  /* Huawei DG8245W2 full flow (v1.4): login, dashboard, pages, reboot */
   {
     const router = makeRouter();
-    const env = makeEnv(router, { query: { action: 'switch', model: 'huawei' } });
+    const env = makeEnv(router, {
+      query: { action: 'switch', model: 'huawei' },
+      alertAnswers: [{ index: 0, fields: ['admin', '192.168.1.1', PASSWORD] }]
+    });
     await env.sandbox.__rcMainPromise;
-    ok('Huawei শীঘ্রই আসছে', env.webViews[0].html.includes('শীঘ্রই আসছে'));
-    ok('top spacer on Huawei page',
-      env.webViews[0].html.includes('<div class="topspacer"'));
-    ok('Huawei makes no requests', router.log.length === 0);
+    const html = env.webViews[0].html;
+    const hwLogins = router.log.filter((r) => r.url.includes('/login.cgi'));
+    ok('Huawei exactly 1 login POST', hwLogins.length === 1);
+    ok('Huawei token step first', router.log.some(
+      (r) => r.url.includes('/asp/GetRandCount.asp')));
+    ok('Huawei dashboard fiber health + Rx', html.includes('Fiber') &&
+      html.includes('-19.50') && html.includes('ভালো'));
+    ok('Huawei dashboard WAN IP + live ids', html.includes('203.0.113.5') &&
+      html.includes('data-rc-live="1"') && html.includes('id="rc-down"'));
+    ok('Huawei password in Keychain opt-in',
+      env.store.get('rc_pw_huawei') === PASSWORD);
+    ok('Huawei password not in HTML', !html.includes(PASSWORD));
+    ok('top spacer on Huawei dashboard',
+      html.includes('<div class="topspacer"'));
+    const RC = env.sandbox.__RC;
+    const devHtml = await RC.handleAction('devices', {});
+    ok('Huawei devices parsed', devHtml.includes('Mojahid-iPhone') &&
+      devHtml.includes('192.168.1.101'));
+    const smsHtml = await RC.handleAction('sms', {});
+    ok('Huawei SMS honest note (no SIM)', smsHtml.includes('SMS নেই'));
+    const wifiHtml = await RC.handleAction('wifi', {});
+    ok('Huawei Wi-Fi SSID shown', wifiHtml.includes('Mojahid-Huawei-5G'));
+    const moreHtml = await RC.handleAction('more', {});
+    ok('Huawei More: firmware/WAN/DHCP', moreHtml.includes('V5R021C00S050') &&
+      moreHtml.includes('203.0.113.5') && moreHtml.includes('192.168.1.100'));
+    const sigHtml = await RC.handleAction('signal', {});
+    ok('Huawei signal page optical', sigHtml.includes('Rx power') &&
+      sigHtml.includes('-19.50'));
+    const presetHtml = await RC.handleAction('preset', {});
+    ok('Huawei preset disabled with note', presetHtml.includes('Band lock নেই'));
+    const diagHtml = await RC.handleAction('diag', {});
+    ok('Huawei diagnostics: key names, no password/serial',
+      diagHtml.includes('Huawei তথ্য') && !diagHtml.includes(PASSWORD) &&
+      !diagHtml.includes('HWTC12345678'));
+    /* live tick: counters move -> speed from delta */
+    RC.state.dashboard.downMbps = null;
+    RC.seedLiveFromDashboard();
+    router.hwRx += 2500000;
+    router.hwTx += 625000;
+    await new Promise((r) => setTimeout(r, 1100));
+    const tick = await RC.fetchLiveTick();
+    ok('Huawei live speed from counter delta', tick.ok &&
+      parseFloat(tick.payload.down) > 5 && tick.payload.pct !== null);
+    /* reboot with confirm + onttoken, saved session reused */
+    const env2 = makeEnv(router, {
+      keychain: Object.fromEntries(env.store),
+      query: { action: 'reboot' },
+      alertAnswers: [{ index: 0 }]
+    });
+    await env2.sandbox.__rcMainPromise;
+    ok('Huawei reboot POST with token', router.hwRebooted === true);
+    ok('Huawei reboot page shown',
+      env2.webViews[0].html.includes('Reboot শুরু হয়েছে'));
+    const hwLogins2 = router.log.filter((r) => r.url.includes('/login.cgi'));
+    ok('Huawei saved session reused, still 1 login POST',
+      hwLogins2.length === 1);
+  }
+
+  /* Huawei wrong password: exactly 1 attempt, Bengali error, no retry */
+  {
+    const router = makeRouter();
+    const env = makeEnv(router, {
+      query: { action: 'switch', model: 'huawei' },
+      alertAnswers: [{ index: 1, fields: ['admin', '192.168.1.1', 'wrong'] }]
+    });
+    await env.sandbox.__rcMainPromise;
+    const hwLogins = router.log.filter((r) => r.url.includes('/login.cgi'));
+    ok('Huawei wrong pw: exactly 1 login POST', hwLogins.length === 1);
+    ok('Huawei wrong pw Bengali error + lock warning',
+      env.webViews[0].html.includes('Huawei login হয়নি') &&
+      env.webViews[0].html.includes('login বন্ধ'));
+    ok('Huawei wrong pw not stored', !env.store.has('rc_pw_huawei'));
   }
 
   /* widget mode with saved credentials */

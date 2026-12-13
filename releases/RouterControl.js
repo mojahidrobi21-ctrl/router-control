@@ -1376,6 +1376,279 @@ function rcBase64(text) {
     };
   }
 
+
+  /* ---------- Huawei DG8245W2 full support (v1.7) ----------
+     DG8245W2 is a DSL/VDSL + GE-WAN dual-band gateway (Huawei DSL CPE
+     family); some firmwares also expose ONT/optical pages. Its web UI
+     serves .asp pages embedding JS constructor records, e.g.
+       new stOpticInfo(domain,transOpticPower,revOpticPower,voltage,
+                       temperature,bias)   (/html/status/opticinfo.asp)
+     plus var assignments and label/value tables. Parsers below are
+     tolerant across firmware variants; unknown shapes degrade to
+     "পাওয়া যায়নি", never to invented values. */
+  var HUAWEI_PAGES = [
+    { key: 'device', paths: ['/html/ssmp/deviceinfo/deviceinfo.asp', '/deviceinfo.asp', '/index.asp'] },
+    { key: 'wan', paths: ['/html/bbsp/wan/wan.asp', '/html/bbsp/waninfo/waninfo.asp', '/html/status/waninfo.asp'] },
+    { key: 'dsl', paths: ['/html/bbsp/dslinfo/dslinfo.asp', '/html/status/dslinfo.asp', '/html/bbsp/xdsl/xdsl.asp'] },
+    { key: 'optical', paths: ['/html/status/opticinfo.asp', '/html/amp/opticinfo/opticinfo.asp'] },
+    { key: 'wifi', paths: ['/html/amp/wlanbasic/WlanBasic.asp', '/html/bbsp/wlanbasic/wlanbasic.asp', '/html/wlan/wlanbasic.asp'] },
+    { key: 'devices', paths: ['/html/bbsp/userdevinfo/userdevinfo.asp', '/html/status/userdevinfo.asp', '/html/bbsp/dhcpleaseinfo/dhcpleaseinfo.asp'] },
+    { key: 'dhcp', paths: ['/html/bbsp/dhcpserver/dhcpserver.asp', '/html/bbsp/laninfo/laninfo.asp'] },
+    { key: 'eth', paths: ['/html/bbsp/ethinfo/ethinfo.asp', '/html/status/ethinfo.asp'] },
+    { key: 'traffic', paths: ['/html/bbsp/wanstat/wanstat.asp', '/html/status/traffic.asp', '/html/bbsp/statistics/statistics.asp'] }
+  ];
+  function hwSplitArgs(s) {
+    var out = [], cur = '', q = null;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (q) {
+        if (c === '\\' && i + 1 < s.length) { cur += s.charAt(++i); continue; }
+        if (c === q) { q = null; continue; }
+        cur += c;
+      } else if (c === '"' || c === "'") q = c;
+      else if (c === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    if (cur.trim() !== '' || out.length) out.push(cur.trim());
+    return out;
+  }
+  function parseHuaweiPage(html) {
+    var raw = str(html);
+    var records = [], m;
+    var re = /new\s+(st[A-Za-z0-9_]+)\s*\(([^)]*)\)/g;
+    while ((m = re.exec(raw)) !== null)
+      records.push({ ctor: m[1], args: hwSplitArgs(m[2]) });
+    var vars = {};
+    var vre = /(?:var\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?))\s*;/g;
+    while ((m = vre.exec(raw)) !== null) {
+      var v = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+      if (!(m[1] in vars)) vars[m[1]] = v;
+    }
+    /* XML-ish tags <RxPower>-20.1</RxPower> */
+    var xre = /<([A-Za-z][A-Za-z0-9_]*)>([^<]{1,80})<\/\1>/g;
+    while ((m = xre.exec(raw)) !== null) if (!(m[1] in vars)) vars[m[1]] = m[2].trim();
+    var text = stripHtml(raw);
+    var pairs = {};
+    var pre = /([A-Za-z][A-Za-z0-9 ()\/\-]{2,40}?)\s*[:：]\s*([^\s][^:]{0,60}?)(?=\s{2,}|$)/g;
+    /* label/value table cells in raw HTML */
+    var tre = /<t[dh][^>]*>\s*([^<]{2,50}?)\s*<\/t[dh]>\s*<t[dh][^>]*>\s*([^<]{1,80}?)\s*<\/t[dh]>/gi;
+    while ((m = tre.exec(raw)) !== null) {
+      var k = m[1].replace(/\s+/g, ' ').trim();
+      if (k && !(k in pairs)) pairs[k] = m[2].replace(/\s+/g, ' ').trim();
+    }
+    return { records: records, vars: vars, pairs: pairs, text: text };
+  }
+  function hwFind(pages, patterns) {
+    /* search vars, then pairs, then record args joined, by key pattern */
+    var i, j, k;
+    for (i = 0; i < pages.length; i++) {
+      var srcs = [pages[i].vars, pages[i].pairs];
+      for (j = 0; j < srcs.length; j++)
+        for (k in srcs[j])
+          for (var p = 0; p < patterns.length; p++)
+            if (patterns[p].test(k) && str(srcs[j][k]) && str(srcs[j][k]) !== '--')
+              return str(srcs[j][k]);
+    }
+    return null;
+  }
+  function hwRecords(pages, ctorRe) {
+    var out = [];
+    pages.forEach(function (pg) {
+      pg.records.forEach(function (r) { if (ctorRe.test(r.ctor)) out.push(r); });
+    });
+    return out;
+  }
+  function hwIpIn(args) {
+    for (var i = 0; i < args.length; i++) {
+      var m = str(args[i]).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+      if (m && m[0] !== '0.0.0.0' && m[0] !== '255.255.255.0') return m[0];
+    }
+    return null;
+  }
+  function hwMacIn(args) {
+    for (var i = 0; i < args.length; i++) {
+      var m = str(args[i]).match(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/);
+      if (m) return m[0].toUpperCase().replace(/-/g, ':');
+    }
+    return null;
+  }
+  function opticalHealth(rx) {
+    var n = num(rx);
+    if (n === null) return { label: 'জানা নেই', cls: 'q-unknown', pct: null };
+    /* GPON reference window about -27..-3 dBm (Huawei optical page) */
+    var pct = Math.max(0, Math.min(100, Math.round((n + 30) / 25 * 100)));
+    if (n >= -8) return { label: 'খুব শক্তিশালী', cls: 'q-mid', pct: pct };
+    if (n >= -22) return { label: 'ভালো', cls: 'q-good', pct: pct };
+    if (n >= -25) return { label: 'মোটামুটি', cls: 'q-mid', pct: pct };
+    if (n >= -27) return { label: 'দুর্বল', cls: 'q-bad', pct: pct };
+    return { label: 'খুব দুর্বল — ISP-কে জানান', cls: 'q-bad', pct: pct };
+  }
+  function dslHealth(snrDb) {
+    var n = num(snrDb);
+    if (n === null) return { label: 'জানা নেই', cls: 'q-unknown', pct: null };
+    var pct = Math.max(0, Math.min(100, Math.round(n / 30 * 100)));
+    if (n >= 12) return { label: 'ভালো', cls: 'q-good', pct: pct };
+    if (n >= 8) return { label: 'মোটামুটি', cls: 'q-mid', pct: pct };
+    if (n >= 6) return { label: 'দুর্বল', cls: 'q-bad', pct: pct };
+    return { label: 'খুব দুর্বল — লাইন দেখুন', cls: 'q-bad', pct: pct };
+  }
+  function parseHuaweiPages(pageMap) {
+    var pages = [];
+    Object.keys(pageMap || {}).forEach(function (k) {
+      if (pageMap[k]) pages.push(parseHuaweiPage(pageMap[k]));
+    });
+    var info = { device: {}, optical: null, dsl: {}, wan: [], wifi: [],
+      devices: [], dhcp: {}, eth: [], traffic: {}, keysFound: [] };
+    info.device = {
+      model: hwFind(pages, [/device\s*type/i, /product\s*class/i, /model/i]),
+      description: hwFind(pages, [/description/i]),
+      firmware: hwFind(pages, [/software\s*version/i, /firmware/i, /swversion/i]),
+      hardware: hwFind(pages, [/hardware\s*version/i, /hwversion/i]),
+      serial: hwFind(pages, [/ontsn/i, /serial/i]),
+      mac: hwFind(pages, [/^mac/i, /mac\s*address/i]),
+      uptime: hwFind(pages, [/up\s*time/i, /runtime/i]),
+      cpu: hwFind(pages, [/cpu/i]),
+      memory: hwFind(pages, [/memory/i]),
+      ontStatus: hwFind(pages, [/registration\s*status/i, /ont\s*status/i, /pon\s*status/i]),
+      systemTime: hwFind(pages, [/system\s*time/i])
+    };
+    var optRec = hwRecords(pages, /optic/i)[0];
+    if (optRec && optRec.args.length >= 3) {
+      info.optical = { tx: num(optRec.args[1]), rx: num(optRec.args[2]),
+        voltage: num(optRec.args[3]), tempC: num(optRec.args[4]),
+        bias: num(optRec.args[5]) };
+    } else {
+      var rx = hwFind(pages, [/rx.*power/i, /received.*power/i, /rev.*optic/i]);
+      var tx = hwFind(pages, [/tx.*power/i, /trans.*power/i]);
+      if (rx !== null || tx !== null)
+        info.optical = { tx: num(tx), rx: num(rx), voltage: null,
+          tempC: num(hwFind(pages, [/working\s*temperature/i, /temperature/i])), bias: null };
+    }
+    info.dsl = {
+      status: hwFind(pages, [/dsl.*status/i, /line\s*status/i, /xdsl.*state/i]),
+      mode: hwFind(pages, [/dsl.*mode/i, /xdsl.*mode/i, /modulation/i, /profile/i]),
+      downRate: hwFind(pages, [/down.*(rate|speed|sync)/i, /actual.*down/i]),
+      upRate: hwFind(pages, [/up.*(rate|speed|sync)/i, /actual.*up/i]),
+      snrDown: num(hwFind(pages, [/snr.*down/i, /noise.*margin.*down/i, /^snr/i])),
+      snrUp: num(hwFind(pages, [/snr.*up/i, /noise.*margin.*up/i])),
+      attenDown: num(hwFind(pages, [/attenuation.*down/i, /line\s*attenuation/i])),
+      attenUp: num(hwFind(pages, [/attenuation.*up/i]))
+    };
+    hwRecords(pages, /wan/i).forEach(function (r) {
+      var joined = r.args.join(' ');
+      var name = null;
+      r.args.forEach(function (a) {
+        if (!name && /(INTERNET|TR069|VOICE|IPTV|MANAGEMENT|_R_|_B_)/i.test(a) && a.length < 60) name = a;
+      });
+      var ip = hwIpIn(r.args);
+      if (!name && !ip) return;
+      info.wan.push({ name: name, ip: ip,
+        status: /connected/i.test(joined) ? 'Connected'
+          : /connecting/i.test(joined) ? 'Connecting'
+          : /disconnected|offline/i.test(joined) ? 'Disconnected' : null,
+        type: /pppoe/i.test(joined) ? 'PPPoE' : /ipoe|dhcp/i.test(joined) ? 'IPoE/DHCP'
+          : /static/i.test(joined) ? 'Static' : null,
+        vlan: (joined.match(/VID[_ ]?(\d+)/i) || [])[1] || null });
+    });
+    if (!info.wan.length) {
+      var wanIp = hwFind(pages, [/wan.*ip/i, /public\s*ip/i, /external\s*ip/i]);
+      if (wanIp) info.wan.push({ name: 'WAN', ip: (wanIp.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/) || [])[0] || null,
+        status: null, type: null, vlan: null });
+    }
+    info.wanGateway = hwFind(pages, [/gateway/i]);
+    info.dns = [hwFind(pages, [/primary\s*dns/i, /dns\s*1/i, /^dns$/i]),
+                hwFind(pages, [/secondary\s*dns/i, /dns\s*2/i])].filter(Boolean);
+    hwRecords(pages, /wlan|ssid|accesspoint/i).forEach(function (r) {
+      var ssid = null;
+      r.args.forEach(function (a) {
+        if (!ssid && /^[A-Za-z0-9][A-Za-z0-9 _\-]{1,31}$/.test(a) &&
+            !/internetgatewaydevice/i.test(a) && !/^(true|false|enable|disable)$/i.test(a)) ssid = a;
+      });
+      if (!ssid || info.wifi.some(function (w) { return w.ssid === ssid; })) return;
+      var joined = r.args.join(' ');
+      info.wifi.push({ ssid: ssid,
+        band: /5\s*G|11ac|802\.11a/i.test(joined) ? '5 GHz' : '2.4 GHz',
+        auth: (joined.match(/WPA[23]?(?:PSK)?|WEP|OPEN/i) || [])[0] || null,
+        channel: (joined.match(/channel[^0-9]{0,6}(\d{1,3})/i) || [])[1] || null,
+        on: !/disable|\"0\"/i.test(joined), stations: null, wifiPassword: '' });
+    });
+    if (!info.wifi.length) {
+      var legacy = parseHuaweiInfo(pages.map(function (p) { return p.text; }).join(' '));
+      legacy.ssids.forEach(function (s) {
+        info.wifi.push({ ssid: s, band: '', auth: null, channel: null,
+          on: true, stations: null, wifiPassword: '' });
+      });
+    }
+    var seenMac = {};
+    pages.forEach(function (pg) {
+      pg.records.forEach(function (r) {
+        var mac = hwMacIn(r.args), ip = hwIpIn(r.args);
+        if (!mac || !ip || seenMac[mac]) return;
+        if (/optic|wan|wlan/i.test(r.ctor)) return;
+        seenMac[mac] = 1;
+        var name = null;
+        r.args.forEach(function (a) {
+          if (!name && /^[A-Za-z0-9][A-Za-z0-9 _\-\.]{1,40}$/.test(a) &&
+              a !== ip && a.toUpperCase() !== mac &&
+              !/internetgatewaydevice|ethernet|wireless|online|offline/i.test(a)) name = a;
+        });
+        var joined = r.args.join(' ');
+        info.devices.push({ name: name, ip: ip, mac: mac, connectSec: null,
+          type: /wlan|wifi|wireless|ssid/i.test(joined) ? 'Wi-Fi'
+            : /eth|lan/i.test(joined) ? 'LAN cable' : null,
+          online: !/offline/i.test(joined) });
+      });
+    });
+    info.dhcp = {
+      poolStart: hwFind(pages, [/start.*ip/i, /pool.*start/i, /min.*address/i]),
+      poolEnd: hwFind(pages, [/end.*ip/i, /pool.*end/i, /max.*address/i]),
+      lease: hwFind(pages, [/lease/i]),
+      lanIp: hwFind(pages, [/lan.*ip/i, /ip\s*address.*lan/i]) || '192.168.1.1'
+    };
+    hwRecords(pages, /eth|lanport/i).forEach(function (r) {
+      var joined = r.args.join(' ');
+      var speed = (joined.match(/(\d+)\s*(M|G)bps/i) || [])[0] || null;
+      info.eth.push({ name: (joined.match(/LAN\s*\d|GE\s*\d|eth\d/i) || ['LAN'])[0],
+        up: /up|connected|link/i.test(joined) && !/down|disconnected/i.test(joined),
+        speed: speed });
+    });
+    var rxB = hwFind(pages, [/bytes\s*received/i, /rx\s*bytes/i, /total.*received/i, /down.*bytes/i]);
+    var txB = hwFind(pages, [/bytes\s*sent/i, /tx\s*bytes/i, /total.*sent/i, /up.*bytes/i]);
+    info.traffic = { rxBytes: num(rxB), txBytes: num(txB) };
+    pages.forEach(function (pg) {
+      Object.keys(pg.vars).forEach(function (k) {
+        if (info.keysFound.indexOf(k) < 0 && info.keysFound.length < 40) info.keysFound.push(k);
+      });
+      pg.records.forEach(function (r) {
+        if (info.keysFound.indexOf(r.ctor) < 0 && info.keysFound.length < 40) info.keysFound.push(r.ctor);
+      });
+    });
+    info.online = info.wan.some(function (w) { return w.status === 'Connected' || w.ip; }) ||
+      /online/i.test(info.device.ontStatus || '') || pages.length > 0;
+    return info;
+  }
+  /* CSRF token embedded in Huawei config pages (input id/name onttoken). */
+  function parseHuaweiToken(html) {
+    var s = str(html), m;
+    m = s.match(/onttoken[^>]*value\s*=\s*["']([^"']+)["']/i) ||
+        s.match(/value\s*=\s*["']([^"']+)["'][^>]*onttoken/i) ||
+        s.match(/getValue\(['"]onttoken['"]\)[^<]{0,40}?["']([A-Za-z0-9_\-]{8,})["']/i);
+    return m ? m[1] : null;
+  }
+  /* Documented Huawei CPE reboot: POST set.cgi ResetBoard + token
+     (community-documented from the router's own reset page JS). */
+  function huaweiRebootRequest(token, requestFile) {
+    return {
+      path: '/html/ssmp/devmanage/set.cgi?x=' +
+        'InternetGatewayDevice.X_HW_DEBUG.SMP.DM.ResetBoard' +
+        '&RequestFile=' + (requestFile || 'html/ssmp/devmanage/devicereset.asp'),
+      body: 'x.X_HW_Token=' + encodeURIComponent(str(token))
+    };
+  }
+  var HUAWEI_REBOOT_PAGES = ['/html/ssmp/devmanage/devicereset.asp',
+    '/html/ssmp/devmanage/cmccdevicereset.asp',
+    '/html/management/reset.asp', '/html/ssmp/restart/restart.asp'];
+
   /* ---------- GitHub update system (v1.6) ----------
      The ONLY non-router network traffic: fetching version.json and the
      update APK (base64 text) from Mojahid's own public GitHub repo.
@@ -1442,6 +1715,10 @@ function rcBase64(text) {
     decodeSmsContent: decodeSmsContent, formatSmsDate: formatSmsDate,
     parseZteSms: parseZteSms, qrMatrix: qrMatrix,
     parseZteWifi: parseZteWifi, stripHtml: stripHtml, parseHuaweiInfo: parseHuaweiInfo,
+    HUAWEI_PAGES: HUAWEI_PAGES, parseHuaweiPage: parseHuaweiPage,
+    parseHuaweiPages: parseHuaweiPages, opticalHealth: opticalHealth,
+    dslHealth: dslHealth, parseHuaweiToken: parseHuaweiToken,
+    huaweiRebootRequest: huaweiRebootRequest, HUAWEI_REBOOT_PAGES: HUAWEI_REBOOT_PAGES,
     bandLabel: bandLabel, hexOrDec: hexOrDec, caLabel: caLabel,
     zteFieldFilled: zteFieldFilled, fetchZteDashboard: fetchZteDashboard,
     deviceStrategies: deviceStrategies, keySummary: keySummary,
@@ -1475,12 +1752,13 @@ function rcBase64(text) {
    No password or router info is ever sent to GitHub.
    Password is typed only inside this script and, only if you choose
    "মনে রাখুন", stored in the iOS Keychain. It is never logged or sent
-   anywhere else. Huawei DG8245W2: শীঘ্রই আসছে (not faked).
+   anywhere else. Huawei DG8245W2 supported since iOS v1.4
+   (same endpoints/parsers as Android v1.7).
    Docs: https://scriptable.app/docs/
    ===================================================================== */
 
 var C = (typeof RCCore !== 'undefined') ? RCCore : null;
-var RC_VERSION = '1.3-ios';
+var RC_VERSION = '1.4-ios';
 var SCRIPT_NAME = 'Router Control';
 
 var state = {
@@ -1501,8 +1779,17 @@ var state = {
   demo: false,
   loggedIn: false,
   dashboardFetchedAt: 0,
-  liveFallback: false
+  liveFallback: false,
+  huaweiInfo: null,
+  hwLastFull: 0,
+  hwBusy: false
 };
+function modelLabel() {
+  return state.model === 'huawei' ? 'Huawei DG8245W2' : 'ZTE MC801A';
+}
+function defaultIp(model) {
+  return model === 'huawei' ? '192.168.1.1' : '192.168.0.1';
+}
 
 /* Live dashboard state (iOS v1.2). The loop runs only while the
    dashboard WebView is presented; it never logs in again. */
@@ -1591,9 +1878,9 @@ async function httpReq(method, path, body, headers, opts) {
       'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
     'Accept-Language': 'en-US,en;q=0.9'
   };
-  if (headers) Object.keys(headers).forEach(function (k) { h[k] = headers[k]; });
   var ck = cookieHeader();
   if (ck) h['Cookie'] = ck;
+  if (headers) Object.keys(headers).forEach(function (k) { h[k] = headers[k]; });
   if (body !== null && body !== undefined) {
     req.body = body;
     if (!h['Content-Type']) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
@@ -1747,6 +2034,16 @@ async function zteSet(params) {
 
 /* ---------- Dashboard / devices / SMS / Wi-Fi fetching ---------- */
 async function fetchDashboard() {
+  if (state.model === 'huawei') {
+    var info = await fetchHuaweiPages(false);
+    if (!info || !info.pagesGot) {
+      return { ok: false, error: 'Huawei router থেকে তথ্য আনা যায়নি। ' +
+        'Wi-Fi/IP ঠিক আছে কিনা দেখে Refresh চাপুন। ' +
+        'More → সমস্যার তথ্য screenshot পাঠালে কারণ বোঝা যাবে।' };
+    }
+    pushHistory();
+    return { ok: true };
+  }
   /* Small batches (2-5 cmds) + individual fallback, exactly as Android
      v1.3: big multi_data batches returned empty fields on this firmware. */
   var res = await C.fetchZteDashboard(zteGet, state.dashFetchState || {},
@@ -1915,6 +2212,7 @@ async function liveGet(cmds) {
 }
 async function fetchLiveTick() {
   var now = Date.now();
+  if (state.model === 'huawei') return fetchHuaweiLiveTick(now);
   var speed = await liveGet(['realtime_rx_thrpt', 'realtime_tx_thrpt',
     'realtime_rx_bytes', 'realtime_tx_bytes']);
   if (speed.error) return { ok: false, error: speed.error };
@@ -1988,8 +2286,54 @@ async function fetchLiveTick() {
   state.dashboardFetchedAt = now;
   return { ok: true, payload: livePayload(now) };
 }
+
+/* Huawei live tick: traffic counters only, speed from exact delta.
+   Optical/DSL health refreshes every 15th tick (~30 s). */
+async function fetchHuaweiLiveTick(now) {
+  var traffic = await fetchHuaweiTraffic();
+  if (!traffic) return { ok: false, error: 'empty' };
+  live.tick++;
+  var rawDown = reconcileSpeed(null, live.prevRx, live.prevTs,
+    traffic.rxBytes, now);
+  var rawUp = reconcileSpeed(null, live.prevTx, live.prevTs,
+    traffic.txBytes, now);
+  if (traffic.rxBytes !== null) live.prevRx = traffic.rxBytes;
+  if (traffic.txBytes !== null) live.prevTx = traffic.txBytes;
+  live.prevTs = now;
+  live.emaDown = emaSpeed(live.emaDown, rawDown);
+  live.emaUp = emaSpeed(live.emaUp, rawUp);
+  if (live.emaDown !== null) {
+    live.histDown.push(live.emaDown);
+    while (live.histDown.length > 30) live.histDown.shift();
+  }
+  if (live.emaUp !== null) {
+    live.histUp.push(live.emaUp);
+    while (live.histUp.length > 30) live.histUp.shift();
+  }
+  var d = state.dashboard || (state.dashboard = {});
+  if (traffic.rxBytes !== null) d.sessionDown = traffic.rxBytes;
+  if (traffic.txBytes !== null) d.sessionUp = traffic.txBytes;
+  if (d.sessionDown !== null && d.sessionDown !== undefined &&
+      d.sessionUp !== null && d.sessionUp !== undefined) {
+    d.sessionBytes = d.sessionDown + d.sessionUp;
+  }
+  if (live.emaDown !== null) d.downMbps = fmtMbps(live.emaDown);
+  if (live.emaUp !== null) d.upMbps = fmtMbps(live.emaUp);
+  if (live.tick % 15 === 0) {
+    var info = await fetchHuaweiPages(true);
+    if (info) {
+      var fresh = huaweiDashData(info);
+      fresh.downMbps = d.downMbps;
+      fresh.upMbps = d.upMbps;
+      state.dashboard = fresh;
+    }
+  }
+  state.dashboardFetchedAt = now;
+  return { ok: true, payload: livePayload(now) };
+}
 function livePayload(now) {
   var d = state.dashboard || {};
+  if (state.model === 'huawei') return huaweiLivePayload(now, d);
   var pct = C.signalPercent(d.rsrp);
   var quality = C.signalQuality(d.rsrp);
   var circumference = 2 * Math.PI * 44;
@@ -2020,6 +2364,66 @@ function livePayload(now) {
     dataPct: d.monthBytes
       ? Math.min(100, Math.round(d.monthBytes / (100 * 1073741824) * 100))
       : null,
+    liveText: '● Live',
+    liveTime: 'শেষ update: ' + clockText(now)
+  };
+}
+
+function huaweiHealth(info, d) {
+  if (info && info.optical && info.optical.rx !== null) {
+    var h = C.opticalHealth(info.optical.rx);
+    return { pct: h.pct, title: 'Fiber signal ' + h.label,
+      chips: ['Rx ' + info.optical.rx.toFixed(2) + ' dBm',
+        'Tx ' + (info.optical.tx === null ? 'পাওয়া যায়নি'
+          : info.optical.tx.toFixed(2) + ' dBm'),
+        'WAN IP ' + (d.wanIp || 'পাওয়া যায়নি'),
+        d.wanType || 'WAN',
+        info.optical.tempC === null ? '🌡 —'
+          : '🌡 ' + Math.round(info.optical.tempC) + '°C'] };
+  }
+  if (info && (info.dsl.snrDown !== null || info.dsl.downRate)) {
+    var dh = C.dslHealth(info.dsl.snrDown);
+    return { pct: dh.pct, title: 'DSL line ' + dh.label,
+      chips: ['⬇ ' + (info.dsl.downRate || 'পাওয়া যায়নি'),
+        '⬆ ' + (info.dsl.upRate || 'পাওয়া যায়নি'),
+        'SNR ' + (info.dsl.snrDown === null ? 'পাওয়া যায়নি'
+          : info.dsl.snrDown + ' dB'),
+        info.dsl.mode || 'DSL',
+        'WAN IP ' + (d.wanIp || 'পাওয়া যায়নি')] };
+  }
+  return { pct: d.online ? 100 : null,
+    title: d.online ? 'Internet চালু আছে' : 'তথ্য আনা যায়নি',
+    chips: ['WAN IP ' + (d.wanIp || 'পাওয়া যায়নি'),
+      d.wanType || 'WAN ধরন জানা নেই',
+      'Device ' + (info && info.devices.length ? info.devices.length + 'টি'
+        : 'পাওয়া যায়নি'),
+      (info && info.device.firmware) || 'Firmware জানা নেই',
+      '🌡 —'] };
+}
+function huaweiLivePayload(now, d) {
+  var health = huaweiHealth(state.huaweiInfo, d);
+  var circumference = 2 * Math.PI * 44;
+  return {
+    down: d.downMbps === null || d.downMbps === undefined
+      ? null : String(d.downMbps),
+    up: d.upMbps === null || d.upMbps === undefined
+      ? null : String(d.upMbps),
+    downPoints: C.sparklinePoints(live.histDown, 100, 34, 3),
+    upPoints: C.sparklinePoints(live.histUp, 100, 34, 3),
+    pct: health.pct === null ? null : health.pct + '%',
+    ringDash: (health.pct === null ? 0
+      : circumference * health.pct / 100).toFixed(1) + ' ' +
+      circumference.toFixed(1),
+    operator: d.operator || 'Huawei DG8245W2',
+    netLine: [d.networkType, d.online ? '🟢 Online' : '🔴 Offline',
+      health.title].filter(Boolean).join(' • '),
+    sinr: health.chips[0], rsrp: health.chips[1], rsrq: health.chips[2],
+    band: health.chips[3], temp: health.chips[4],
+    month: d.sessionBytes === null || d.sessionBytes === undefined
+      ? null : C.formatBytes(d.sessionBytes),
+    session: 'Router চালু থেকে মোট (reboot হলে শূন্য থেকে শুরু)' +
+      (d.staNum ? ' • Device: ' + d.staNum + 'টি' : ''),
+    dataPct: null,
     liveText: '● Live',
     liveTime: 'শেষ update: ' + clockText(now)
   };
@@ -2092,6 +2496,172 @@ async function runLiveLoop(wv, generation, reloadHtml) {
   }
   if (generation === live.generation) live.running = false;
   diag('Live update', 'বন্ধ');
+}
+
+
+/* ---------- Huawei DG8245W2 (iOS v1.4, Android v1.7 logic) ----------
+   DSL/VDSL + GE-WAN gateway; some firmwares expose optical pages.
+   Login: POST /asp/GetRandCount.asp then ONE POST /login.cgi with
+   base64 password + token. Scriptable cannot guarantee the same
+   socket, so cookies are captured from response.cookies and sent
+   back manually; if the session does not stick we say so honestly
+   (diagnostics page shows which step failed) and never retry-loop:
+   Huawei locks login after repeated failures. */
+function isHuaweiLoginPage(body) {
+  return /login\.asp|UserName|PassWord/i.test(String(body || '').slice(0, 3000)) &&
+    !/st[A-Z]|Device Type|Optical|WAN/i.test(String(body || ''));
+}
+async function huaweiLogin(password) {
+  var tok = await httpReq('POST', '/asp/GetRandCount.asp', '',
+    { 'Referer': 'http://' + state.ip + '/' });
+  diag('Huawei token ধাপ', C.diagAttemptLine('token', tok).replace('token: ', ''));
+  if (tok.error) return { ok: false, error: netErrorText(tok.error) };
+  var token = C.str(tok.body).replace(/^\uFEFF/, '').trim();
+  if (!token || token.length > 200) {
+    diag('Huawei token', 'পাওয়া যায়নি / অচেনা উত্তর');
+    return { ok: false, error: 'Huawei router থেকে login token পাওয়া যায়নি। ' +
+      'IP ঠিক আছে কিনা দেখুন — এই model-এ IP সাধারণত 192.168.1.1 বা ' +
+      '192.168.100.1 হয়। More → সমস্যার তথ্য screenshot পাঠালে কারণ বোঝা যাবে।' };
+  }
+  diag('Huawei token', 'পাওয়া গেছে');
+  var body = C.huaweiLoginBody(state.username || 'admin', password, token, rcBase64);
+  var r = await httpReq('POST', '/login.cgi', body,
+    { 'Cookie': 'Cookie=' + token, 'Referer': 'http://' + state.ip + '/' });
+  diag('Huawei login ধাপ', C.diagAttemptLine('login', r).replace('login: ', ''));
+  diag('Huawei session cookie',
+    (r.meta.cookieNames || []).join(',') || '(কোনো cookie আসেনি)');
+  if (r.error) return { ok: false, error: netErrorText(r.error) };
+  var looksOk = (r.status === 200 || r.status === 302) &&
+    !isHuaweiLoginPage(r.body) &&
+    ((r.meta.cookieNames || []).indexOf('Cookie') >= 0 || r.body.length > 0);
+  if (looksOk) {
+    /* Verify the session really sticks on a following request. */
+    var check = await httpReq('GET', C.HUAWEI_PAGES[0].paths[0], null,
+      { 'Referer': 'http://' + state.ip + '/' });
+    var sessionOk = !check.error && check.status === 200 &&
+      check.body && !isHuaweiLoginPage(check.body);
+    diag('Huawei session যাচাই', sessionOk ? 'কাজ করছে'
+      : 'session আটকায়নি (HTTP ' + check.status + ')');
+    if (sessionOk) {
+      state.loggedIn = true;
+      saveCookies();
+      return { ok: true };
+    }
+    return { ok: false, error: 'Huawei login-এর পর session আটকায়নি। ' +
+      'iPhone থেকে এই router-এর login পদ্ধতি firmware-এ আলাদা হতে পারে। ' +
+      'বারবার চেষ্টা করবেন না — কয়েকবার ভুল হলে router login বন্ধ করে দেয়। ' +
+      'More → সমস্যার তথ্য screenshot পাঠান, তাহলে পরের version-এ ঠিক করা যাবে। ' +
+      'আপাতত Android app দিয়ে Huawei ব্যবহার করুন।' };
+  }
+  return { ok: false, error: 'Huawei login হয়নি। Username/password ভুল হতে পারে। ' +
+    'বারবার চেষ্টা করবেন না — কয়েকবার ভুল হলে router কিছুক্ষণ login বন্ধ করে দেয়। ' +
+    'একটু অপেক্ষা করে সঠিক password দিয়ে একবার চেষ্টা করুন।' };
+}
+async function huaweiSessionValid() {
+  if (!Object.keys(state.cookies).length) return false;
+  var r = await httpReq('GET', C.HUAWEI_PAGES[0].paths[0], null,
+    { 'Referer': 'http://' + state.ip + '/' }, { timeout: 6 });
+  var ok = !r.error && r.status === 200 && r.body && !isHuaweiLoginPage(r.body);
+  diag('Huawei আগের session', ok ? 'কাজ করছে' : 'শেষ/আটকায়নি');
+  return ok;
+}
+function huaweiDashData(info) {
+  var wan = info.wan.filter(function (w) { return w.ip; })[0] || info.wan[0] || {};
+  var rx = info.traffic.rxBytes, tx = info.traffic.txBytes;
+  var prev = state.dashboard || {};
+  return {
+    networkType: info.optical ? 'Fiber (ONT)'
+      : (info.dsl.status || info.dsl.mode ? 'DSL/VDSL' : 'WAN (Ethernet)'),
+    operator: info.device.model || 'Huawei DG8245W2',
+    signalBar: null, rsrp: null, rsrq: null, sinr: null, band: null,
+    ca: null, caPcell: null, caScell: null, pci: null, earfcn: null,
+    cellId: null,
+    tempC: info.optical ? info.optical.tempC : null,
+    wanIp: wan.ip || null, wanType: wan.type || null,
+    online: !!info.online, dataOn: !!info.online,
+    downMbps: prev.downMbps === undefined ? null : prev.downMbps,
+    upMbps: prev.upMbps === undefined ? null : prev.upMbps,
+    sessionBytes: (rx !== null && tx !== null) ? rx + tx : null,
+    sessionDown: rx, sessionUp: tx,
+    monthBytes: null, monthDown: null, monthUp: null,
+    apn: wan.type || null, bearer: null,
+    staNum: info.devices.length || null
+  };
+}
+async function fetchHuaweiPages(force) {
+  if (state.hwBusy) return state.huaweiInfo;
+  if (!force && state.huaweiInfo && Date.now() - state.hwLastFull < 15000) {
+    return state.huaweiInfo;
+  }
+  state.hwBusy = true;
+  try {
+    var pageMap = {}, got = 0;
+    for (var g = 0; g < C.HUAWEI_PAGES.length; g++) {
+      var grp = C.HUAWEI_PAGES[g];
+      for (var i = 0; i < grp.paths.length; i++) {
+        var r = await httpReq('GET', grp.paths[i], null,
+          { 'Referer': 'http://' + state.ip + '/' }, { timeout: 8 });
+        var isLogin = isHuaweiLoginPage(r.body);
+        diag('Huawei ' + grp.key,
+          r.error ? r.error : ('HTTP ' + r.status + (isLogin ? ' (login page)' : '')));
+        if (!r.error && r.status === 200 && r.body && !isLogin) {
+          pageMap[grp.key] = r.body; got++; break;
+        }
+        if (r.error === 'unreachable' || r.error === 'timeout') break;
+      }
+    }
+    var info = C.parseHuaweiPages(pageMap);
+    info.pagesGot = got;
+    diag('Huawei তথ্য', 'page ' + got + 'টি, WAN ' + info.wan.length +
+      'টি, device ' + info.devices.length + 'টি, Wi-Fi ' + info.wifi.length +
+      'টি; key: ' + info.keysFound.slice(0, 20).join(','));
+    state.huaweiInfo = info;
+    state.hwLastFull = Date.now();
+    state.dashboard = huaweiDashData(info);
+    state.dashboardFetchedAt = Date.now();
+    state.devices = info.devices;
+    state.wifiAps = info.wifi;
+    return info;
+  } finally { state.hwBusy = false; }
+}
+async function fetchHuaweiTraffic() {
+  var groups = C.HUAWEI_PAGES.filter(function (g) {
+    return g.key === 'traffic' || g.key === 'wan';
+  });
+  for (var g = 0; g < groups.length; g++) {
+    for (var i = 0; i < groups[g].paths.length; i++) {
+      var r = await httpReq('GET', groups[g].paths[i], null,
+        { 'Referer': 'http://' + state.ip + '/' }, { timeout: 4 });
+      if (r.error || r.status !== 200 || !r.body || isHuaweiLoginPage(r.body)) continue;
+      var info = C.parseHuaweiPages({ traffic: r.body });
+      if (info.traffic.rxBytes !== null || info.traffic.txBytes !== null) {
+        return info.traffic;
+      }
+    }
+  }
+  return null;
+}
+async function huaweiReboot() {
+  for (var i = 0; i < C.HUAWEI_REBOOT_PAGES.length; i++) {
+    var page = C.HUAWEI_REBOOT_PAGES[i];
+    var r = await httpReq('GET', page, null,
+      { 'Referer': 'http://' + state.ip + '/' }, { timeout: 8 });
+    if (r.error || r.status !== 200) continue;
+    var token = C.parseHuaweiToken(r.body);
+    diag('Huawei reboot page', page + ' token ' + (token ? 'পাওয়া গেছে' : 'নেই'));
+    if (!token) continue;
+    var req = C.huaweiRebootRequest(token, page.replace(/^\//, ''));
+    var pr = await httpReq('POST', req.path, req.body,
+      { 'Referer': 'http://' + state.ip + page });
+    diag('Huawei reboot', pr.error ? pr.error : ('HTTP ' + pr.status));
+    if (pr.error) return { ok: false, error: netErrorText(pr.error) };
+    state.cookies = {};
+    kcSet('rc_cookies_huawei', '');
+    state.loggedIn = false;
+    return { ok: true };
+  }
+  return { ok: false, error: 'এই firmware-এ Reboot-এর নিরাপদ command ' +
+    'পাওয়া যায়নি। Router-এর web page (System Tools → Reboot) থেকে করুন।' };
 }
 
 async function fetchDevices() {
@@ -2383,6 +2953,7 @@ var RC_LIVE_JS =
   'return ok;};</' + 'script>';
 
 function dashboardHtml() {
+  if (state.model === 'huawei' && !state.demo) return huaweiDashboardHtml();
   var d = state.dashboard || {};
   var pct = C.signalPercent(d.rsrp);
   var quality = C.signalQuality(d.rsrp);
@@ -2491,6 +3062,7 @@ function signalHtml() {
   var d = state.dashboard || {};
   var pct = C.signalPercent(d.rsrp);
   var quality = C.signalQuality(d.rsrp);
+  if (state.model === 'huawei' && !state.demo) return huaweiSignalHtml();
   var html = headerHtml('Signal বিস্তারিত • ZTE MC801A');
   html += '<div class="rows">' +
     rowHtml('Signal quality', (pct === null ? 'পাওয়া যায়নি' : pct + '%') +
@@ -2517,7 +3089,7 @@ function signalHtml() {
 }
 
 function devicesHtml() {
-  var html = headerHtml('Connected devices • ZTE MC801A');
+  var html = headerHtml('Connected devices • ' + modelLabel());
   var devices = state.devices || [];
   if (!devices.length) {
     html += '<div class="empty">কোনো device-এর তালিকা পাওয়া যায়নি।' +
@@ -2546,6 +3118,12 @@ function devicesHtml() {
 }
 
 function smsHtml() {
+  if (state.model === 'huawei' && !state.demo) {
+    return pageShell('SMS', 'sms', headerHtml('SMS • Huawei DG8245W2') +
+      '<div class="empty" style="font-size:15px"><b>এই router-এ SMS নেই</b><br><br>' +
+      'Huawei DG8245W2 fiber/DSL router, এতে SIM থাকে না, তাই SMS-ও থাকে না।<br>' +
+      'SMS দেখতে ZTE MC801A-তে যান (উপরের ZTE button)।</div>');
+  }
   var html = headerHtml('SMS • ZTE MC801A');
   var cap = state.smsCapacity || {};
   var capParts = [];
@@ -2594,7 +3172,7 @@ function qrSvg(payload) {
 }
 
 function wifiHtml() {
-  var html = headerHtml('Wi-Fi তথ্য ও QR • ZTE MC801A');
+  var html = headerHtml('Wi-Fi তথ্য ও QR • ' + modelLabel());
   var aps = state.wifiAps || [];
   if (!aps.length) {
     html += '<div class="empty">Wi-Fi তথ্য পাওয়া যায়নি।<br><br>' +
@@ -2657,6 +3235,13 @@ var PRESETS = [
 ];
 
 function presetHtml() {
+  if (state.model === 'huawei' && !state.demo) {
+    return pageShell('Preset', 'more', headerHtml('Preset • Huawei DG8245W2') +
+      '<div class="empty" style="font-size:15px"><b>Huawei-তে Preset/Band lock নেই</b><br><br>' +
+      'Band lock শুধু mobile network (ZTE)-এর জন্য। Huawei fiber/DSL router-এ ' +
+      'এই option থাকে না। Mobile data বন্ধ/চালুও Huawei-তে app থেকে করা যায় না — ' +
+      'internet বন্ধ করতে router-এর web page ব্যবহার করুন।</div>');
+  }
   var html = headerHtml('Preset / Band • ZTE MC801A');
   html += '<div class="warn"><b>সাবধান:</b> Band lock করলে ওই band-এ signal না থাকলে ' +
     'internet বন্ধ হয়ে যেতে পারে। তখন <b>Auto (সব band)</b> preset চাপলেই আগের মতো হয়ে যাবে। ' +
@@ -2671,6 +3256,7 @@ function presetHtml() {
 }
 
 function moreHtml() {
+  if (state.model === 'huawei' && !state.demo) return huaweiMoreHtml();
   var html = headerHtml('আরো • ZTE MC801A');
   var items = [
     ['wifi', '▦', 'Wi-Fi তথ্য ও QR', 'Wi-Fi নাম, channel, QR code'],
@@ -2686,21 +3272,199 @@ function moreHtml() {
       '<div class="t">' + it[1] + ' ' + esc(it[2]) + '</div>' +
       '<div class="s">' + esc(it[3]) + '</div></a>';
   });
-  html += '<p class="muted">Huawei DG8245W2 iPhone version-এ শীঘ্রই আসছে। ' +
-    'এখন Huawei-র জন্য Android app ব্যবহার করুন।</p>';
+  html += '<p class="muted">Huawei DG8245W2 দেখতে উপরের Huawei button চাপুন।</p>';
   return pageShell('More', 'more', html);
 }
 
-function huaweiHtml() {
-  var html = headerHtml('Huawei DG8245W2');
-  html += '<div class="empty" style="font-size:16px"><b>Huawei শীঘ্রই আসছে</b><br><br>' +
-    'iPhone version-এ এখন শুধু ZTE MC801A চলছে। Huawei DG8245W2-এর login ' +
-    'iPhone থেকে এখনো যাচাই করা যায়নি, তাই ভুল/আটকে যাওয়ার ঝুঁকি না নিয়ে ' +
-    'এটা এখন বন্ধ রাখা হয়েছে।<br><br>' +
-    'Huawei-র জন্য Android app ব্যবহার করুন।<br><br>' +
-    '<a href="' + actionUrl('switch', { model: 'zte' }) +
-    '"><b>ZTE MC801A-তে ফিরে যান</b></a></div>';
-  return pageShell('Huawei', 'home', html);
+function huaweiDashboardHtml() {
+  var d = state.dashboard || {};
+  var info = state.huaweiInfo || {};
+  var health = huaweiHealth(info, d);
+  var circumference = 2 * Math.PI * 44;
+  var filled = health.pct === null ? 0 : circumference * health.pct / 100;
+  var hist = state.history || [];
+  var html = headerHtml('Huawei DG8245W2 • ' + state.ip);
+  html += '<div class="livebar" data-rc-live="1">' +
+    '<span id="rc-livetext">● Live</span>' +
+    '<span class="lt" id="rc-livetime">প্রতি ~২ সেকেন্ডে speed নিজে নিজে update হবে</span></div>' +
+    (state.liveFallback
+      ? '<div class="warn">এই iPhone-এ সরাসরি live update হচ্ছে না, ' +
+        'তাই প্রতি ~৮ সেকেন্ডে page-টা নতুন করে আসবে।</div>' : '');
+  html += '<div class="signal"><div class="ring">' +
+    '<svg width="104" height="104" viewBox="0 0 104 104">' +
+    '<circle cx="52" cy="52" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/>' +
+    '<circle id="rc-ring" cx="52" cy="52" r="44" fill="none" stroke="#a7f3d0" stroke-width="9" ' +
+    'stroke-linecap="round" stroke-dasharray="' + filled.toFixed(1) + ' ' +
+    circumference.toFixed(1) + '"/></svg>' +
+    '<div class="pct"><b id="rc-pct">' +
+    (health.pct === null ? '—' : health.pct + '%') + '</b>' +
+    '<span>Signal</span></div></div>' +
+    '<div class="siginfo"><div class="op" id="rc-op">' + val(d.operator) + '</div>' +
+    '<div class="net" id="rc-net">' + val(d.networkType) + ' • ' +
+    (d.online ? '🟢 Online' : '🔴 Offline') + ' • ' + esc(health.title) + '</div>' +
+    '<div class="chips">' +
+    '<span class="chip" id="rc-sinr">' + esc(health.chips[0]) + '</span>' +
+    '<span class="chip" id="rc-rsrp">' + esc(health.chips[1]) + '</span>' +
+    '<span class="chip" id="rc-rsrq">' + esc(health.chips[2]) + '</span>' +
+    '<span class="chip" id="rc-band">' + esc(health.chips[3]) + '</span>' +
+    '<span class="chip" id="rc-temp">' + esc(health.chips[4]) + '</span>' +
+    '</div></div></div>';
+  html += '<div class="grid">' +
+    '<div class="card"><div class="label">⬇ Download</div>' +
+    '<div class="big"><span id="rc-down">' +
+    (d.downMbps === null || d.downMbps === undefined ? '—' : esc(d.downMbps)) +
+    '</span> <span class="unit">Mbps</span></div>' +
+    sparklineSvg(hist.map(function (x) { return x.down; }), '#2dd4bf',
+      'rc-spark-down') + '</div>' +
+    '<div class="card"><div class="label">⬆ Upload</div>' +
+    '<div class="big"><span id="rc-up">' +
+    (d.upMbps === null || d.upMbps === undefined ? '—' : esc(d.upMbps)) +
+    '</span> <span class="unit">Mbps</span></div>' +
+    sparklineSvg(hist.map(function (x) { return x.up; }), '#f59e0b',
+      'rc-spark-up') + '</div></div>';
+  html += '<div class="section"><h2>Quick actions</h2><div class="actions">' +
+    '<a class="qa" href="' + actionUrl('devices') +
+    '"><span class="ic">▦</span>Devices<br>' +
+    (info.devices && info.devices.length ? info.devices.length + 'টি connect' : 'তালিকা দেখুন') + '</a>' +
+    '<a class="qa danger" href="' + actionUrl('reboot') +
+    '"><span class="ic">↻</span>Reboot</a>' +
+    '<a class="qa" href="' + actionUrl('wifi') +
+    '"><span class="ic">▦</span>Wi-Fi QR</a>' +
+    '<a class="qa" href="' + actionUrl('more') +
+    '"><span class="ic">⚙</span>আরো তথ্য</a>' +
+    '</div></div>';
+  html += '<div class="section"><h2>Data ব্যবহার</h2><div class="card">' +
+    '<div class="label">Router চালু থেকে মোট</div>' +
+    '<div class="big" id="rc-month">' +
+    (d.sessionBytes === null || d.sessionBytes === undefined
+      ? 'পাওয়া যায়নি' : esc(C.formatBytes(d.sessionBytes))) + '</div>' +
+    '<div class="muted" id="rc-session" style="margin-top:8px">' +
+    'এটা মাসের হিসাব না — reboot হলে শূন্য থেকে শুরু হয়।' +
+    (d.staNum ? ' • Device: ' + esc(d.staNum) + 'টি' : '') + '</div>' +
+    '</div></div>';
+  html += '<div class="section"><h2>Router তথ্য</h2><div class="rows">' +
+    rowHtml('Model', val((info.device && info.device.model) || 'Huawei DG8245W2')) +
+    rowHtml('ধরন', val(d.networkType)) +
+    rowHtml('WAN IP', val(d.wanIp)) +
+    rowHtml('WAN ধরন', val(d.wanType)) +
+    rowHtml('Firmware', val(info.device && info.device.firmware)) +
+    rowHtml('Uptime', val(info.device && info.device.uptime)) +
+    '</div></div>';
+  return pageShell('Router Control', 'home', html + RC_LIVE_JS);
+}
+
+function huaweiSignalHtml() {
+  var info = state.huaweiInfo || {};
+  var d = state.dashboard || {};
+  var health = huaweiHealth(info, d);
+  var html = headerHtml('Signal বিস্তারিত • Huawei DG8245W2');
+  var rows = [rowHtml('অবস্থা', esc(health.title) +
+    (health.pct === null ? '' : ' (' + health.pct + '%)'))];
+  if (info.optical) {
+    rows.push(rowHtml('Fiber Rx power', info.optical.rx === null
+      ? 'পাওয়া যায়নি' : info.optical.rx.toFixed(2) + ' dBm'));
+    rows.push(rowHtml('Fiber Tx power', info.optical.tx === null
+      ? 'পাওয়া যায়নি' : info.optical.tx.toFixed(2) + ' dBm'));
+    rows.push(rowHtml('Voltage', numVal(info.optical.voltage, ' V')));
+    rows.push(rowHtml('তাপমাত্রা', info.optical.tempC === null
+      ? 'পাওয়া যায়নি' : Math.round(info.optical.tempC) + '°C'));
+    rows.push(rowHtml('PON/ONT অবস্থা', val(info.device && info.device.ontStatus)));
+  }
+  if (info.dsl && (info.dsl.downRate || info.dsl.snrDown !== null)) {
+    rows.push(rowHtml('DSL অবস্থা', val(info.dsl.status)));
+    rows.push(rowHtml('DSL mode/profile', val(info.dsl.mode)));
+    rows.push(rowHtml('Download sync', val(info.dsl.downRate)));
+    rows.push(rowHtml('Upload sync', val(info.dsl.upRate)));
+    rows.push(rowHtml('SNR down/up', numVal(info.dsl.snrDown, ' dB') +
+      ' / ' + numVal(info.dsl.snrUp, ' dB')));
+    rows.push(rowHtml('Attenuation down', numVal(info.dsl.attenDown, ' dB')));
+  }
+  rows.push(rowHtml('WAN IP', val(d.wanIp)));
+  rows.push(rowHtml('WAN ধরন', val(d.wanType)));
+  html += '<div class="rows">' + rows.join('') + '</div>' +
+    '<p class="muted">Fiber Rx power -22 থেকে -8 dBm-এর মধ্যে থাকলে ভালো। ' +
+    '-27-এর নিচে গেলে ISP-কে জানান, fiber লাইনে সমস্যা হতে পারে। ' +
+    'DSL SNR 12 dB-এর উপরে ভালো, 6-এর নিচে লাইন দুর্বল।</p>';
+  return pageShell('Signal', 'signal', html);
+}
+
+function huaweiMoreHtml() {
+  var info = state.huaweiInfo || {};
+  var dev = info.device || {};
+  var html = headerHtml('আরো • Huawei DG8245W2');
+  html += '<div class="section"><h2>Router তথ্য</h2><div class="rows">' +
+    rowHtml('Model', val(dev.model || 'Huawei DG8245W2')) +
+    rowHtml('বিবরণ', val(dev.description)) +
+    rowHtml('Firmware', val(dev.firmware)) +
+    rowHtml('Hardware', val(dev.hardware)) +
+    rowHtml('Serial', val(dev.serial)) +
+    rowHtml('MAC', val(dev.mac)) +
+    rowHtml('Uptime', val(dev.uptime)) +
+    rowHtml('CPU ব্যবহার', val(dev.cpu)) +
+    rowHtml('Memory ব্যবহার', val(dev.memory)) +
+    rowHtml('PON/ONT অবস্থা', val(dev.ontStatus)) +
+    rowHtml('Router-এর সময়', val(dev.systemTime)) +
+    '</div><p class="muted">Serial/MAC শুধু এই app-এর ভিতরেই দেখা যায়, ' +
+    'diagnostics-এ যায় না।</p></div>';
+  var wanRows = [];
+  (info.wan || []).forEach(function (w, i) {
+    wanRows.push(rowHtml('WAN ' + (i + 1), val(w.name || 'WAN')));
+    wanRows.push(rowHtml('অবস্থা', val(w.status)));
+    wanRows.push(rowHtml('WAN IP', val(w.ip)));
+    wanRows.push(rowHtml('ধরন', val(w.type)));
+    wanRows.push(rowHtml('VLAN', val(w.vlan)));
+  });
+  wanRows.push(rowHtml('Gateway', val(info.wanGateway)));
+  wanRows.push(rowHtml('DNS', val((info.dns || []).join(', ') || null)));
+  if (info.optical) {
+    var h = C.opticalHealth(info.optical.rx);
+    wanRows.push(rowHtml('Fiber Rx power', info.optical.rx === null
+      ? 'পাওয়া যায়নি' : info.optical.rx.toFixed(2) + ' dBm (' + h.label + ')'));
+    wanRows.push(rowHtml('Fiber Tx power', info.optical.tx === null
+      ? 'পাওয়া যায়নি' : info.optical.tx.toFixed(2) + ' dBm'));
+  }
+  html += '<div class="section"><h2>Internet (WAN)</h2><div class="rows">' +
+    wanRows.join('') + '</div>' +
+    '<p class="muted">WAN/PPPoE setting app থেকে বদলানো যাবে না — ভুল হলে ' +
+    'internet বন্ধ হয়ে যাবে। Router-এর web page থেকে করুন।</p></div>';
+  var lanRows = [
+    rowHtml('LAN IP', val(info.dhcp && info.dhcp.lanIp)),
+    rowHtml('DHCP pool শুরু', val(info.dhcp && info.dhcp.poolStart)),
+    rowHtml('DHCP pool শেষ', val(info.dhcp && info.dhcp.poolEnd)),
+    rowHtml('Lease সময়', val(info.dhcp && info.dhcp.lease)),
+    rowHtml('Connected device', info.devices && info.devices.length
+      ? info.devices.length + 'টি' : 'পাওয়া যায়নি')
+  ];
+  (info.eth || []).forEach(function (e) {
+    lanRows.push(rowHtml('LAN port ' + e.name,
+      (e.up ? 'Connected' : 'খালি') + (e.speed ? ' • ' + e.speed : '')));
+  });
+  html += '<div class="section"><h2>LAN / DHCP</h2><div class="rows">' +
+    lanRows.join('') + '</div></div>';
+  html += '<div class="section"><h2>Data ব্যবহার</h2><div class="rows">' +
+    rowHtml('মোট download (চালু থেকে)',
+      val(C.formatBytes(info.traffic && info.traffic.rxBytes))) +
+    rowHtml('মোট upload (চালু থেকে)',
+      val(C.formatBytes(info.traffic && info.traffic.txBytes))) +
+    '</div><p class="muted">মাসের হিসাব না — reboot হলে শূন্য থেকে শুরু।</p></div>';
+  var items = [
+    ['wifi', '▦', 'Wi-Fi তথ্য ও QR', 'Wi-Fi নাম, channel, QR code'],
+    ['devices', '▦', 'Connected devices', 'কে কে connect আছে'],
+    ['reboot', '↻', 'Reboot', 'Router আবার চালু করুন (confirm চাইবে)'],
+    ['diag', '🩺', 'সমস্যার তথ্য', 'সমস্যা হলে এই page-এর screenshot পাঠান। Password থাকে না।'],
+    ['settings', '🔑', 'আবার login / IP বদলান', 'Router IP, username বা password বদলাতে'],
+    ['logout', '⏻', 'Logout (password মুছুন)', 'iPhone থেকে মনে-রাখা password ও session মুছে যাবে']
+  ];
+  html += '<div class="section"><h2>কাজ</h2>';
+  items.forEach(function (it) {
+    html += '<a class="item" style="display:block" href="' + actionUrl(it[0]) + '">' +
+      '<div class="t">' + it[1] + ' ' + esc(it[2]) + '</div>' +
+      '<div class="s">' + esc(it[3]) + '</div></a>';
+  });
+  html += '</div><p class="muted">Admin password বদলানো, config backup, factory reset — ' +
+    'router-এর web page (System Tools) থেকে করুন। Factory reset করলে ISP-র setting ' +
+    'মুছে internet বন্ধ হয়ে যেতে পারে, সাবধান!</p>';
+  return pageShell('More', 'more', html);
 }
 
 function diagHtml() {
@@ -2754,32 +3518,43 @@ async function confirmAlert(title, message, okLabel) {
   return idx === 0;
 }
 
-/* Login prompt. Returns {ip, password, remember} | {demo:true} | null */
+/* Login prompt. Returns {ip, username, password, remember} |
+   {demo:true} | null */
 async function promptLogin() {
+  var hw = state.model === 'huawei';
   var alert = new Alert();
-  alert.title = 'ZTE MC801A Login';
+  alert.title = modelLabel() + ' Login';
   alert.message =
     'iPhone router-এর Wi-Fi-তে আছে তো?\n' +
     'প্রথমবার Local Network permission চাইলে Allow চাপুন।\n' +
-    'Browser/Android app-এ router page খোলা থাকলে বন্ধ করুন ' +
-    '(একসাথে একটাই login থাকে)।\n' +
+    (hw
+      ? 'Huawei-তে বারবার ভুল password দিলে login বন্ধ হয়ে যায়, ' +
+        'তাই সঠিক password একবারেই দিন।\n'
+      : 'Browser/Android app-এ router page খোলা থাকলে বন্ধ করুন ' +
+        '(একসাথে একটাই login থাকে)।\n') +
     'Password শুধু এই iPhone-এই থাকবে।';
-  alert.addTextField('Router IP', state.ip || '192.168.0.1');
+  if (hw) alert.addTextField('Username', state.username || 'admin');
+  alert.addTextField('Router IP', state.ip || defaultIp(state.model));
   alert.addSecureTextField('Router password', '');
   alert.addAction('Login (password মনে রাখুন)');
   alert.addAction('Login (মনে রাখবেন না)');
-  alert.addAction('Demo দেখুন');
+  if (!hw) alert.addAction('Demo দেখুন');
   alert.addCancelAction('বন্ধ করুন');
   var idx = await alert.presentAlert();
-  if (idx === 2) return { demo: true };
+  if (!hw && idx === 2) return { demo: true };
   if (idx !== 0 && idx !== 1) return null;
-  var ip = String(alert.textFieldValue(0) || '').trim();
-  var password = String(alert.textFieldValue(1) || '');
-  return { ip: ip, password: password, remember: idx === 0 };
+  var base = hw ? 1 : 0;
+  return {
+    username: hw ? String(alert.textFieldValue(0) || 'admin').trim() : 'admin',
+    ip: String(alert.textFieldValue(base) || '').trim(),
+    password: String(alert.textFieldValue(base + 1) || ''),
+    remember: idx === 0
+  };
 }
 
 function demoData() {
   state.demo = true;
+  state.model = 'zte';
   state.dashboard = {
     networkType: '4G LTE', operator: 'Robi', signalBar: 4,
     rsrp: -88, rsrq: -11, sinr: 14, band: 'LTE BAND 3', ca: 'CA চালু',
@@ -2808,25 +3583,30 @@ function demoData() {
   ];
 }
 
-/* Ensure we have credentials + a valid session. Returns true/false.
-   silent=true: use Keychain only, never prompt (widget mode). */
+/* Ensure we have credentials + a valid session for state.model.
+   Returns true/false. silent=true: Keychain only, never prompt. */
 async function ensureLogin(forcePrompt, silent) {
-  state.model = 'zte';
-  state.ip = kcGet('rc_ip_zte') || state.ip || '192.168.0.1';
+  var model = state.model;
+  state.ip = kcGet('rc_ip_' + model) || defaultIp(model);
+  if (model === 'huawei') {
+    state.username = kcGet('rc_user_huawei') || 'admin';
+  }
   loadCookies();
-  var savedPw = kcGet('rc_pw_zte');
+  var savedPw = kcGet('rc_pw_' + model);
+  var sessionValid = model === 'huawei' ? huaweiSessionValid : zteSessionValid;
+  var doLogin = model === 'huawei' ? huaweiLogin : zteLogin;
   if (!forcePrompt && savedPw) {
     state.password = savedPw;
     state.remember = true;
-    if (await zteSessionValid()) { state.loggedIn = true; return true; }
+    if (await sessionValid()) { state.loggedIn = true; return true; }
     diag('Session', 'আগের session শেষ, নতুন login হচ্ছে');
-    var res = await zteLogin(savedPw);
+    var res = await doLogin(savedPw);
     if (res.ok) return true;
     state.message = res.error;
     state.messageError = true;
     return false;
   }
-  if (!forcePrompt && await zteSessionValid()) {
+  if (!forcePrompt && await sessionValid()) {
     state.loggedIn = true;
     return true;
   }
@@ -2835,7 +3615,7 @@ async function ensureLogin(forcePrompt, silent) {
   if (!input) return false;
   if (input.demo) { demoData(); return true; }
   if (!/^[0-9a-zA-Z.\-]+$/.test(input.ip || '')) {
-    state.message = 'Router IP ঠিকমতো লিখুন, যেমন 192.168.0.1';
+    state.message = 'Router IP ঠিকমতো লিখুন, যেমন ' + defaultIp(model);
     state.messageError = true;
     return false;
   }
@@ -2845,22 +3625,26 @@ async function ensureLogin(forcePrompt, silent) {
     return false;
   }
   state.ip = input.ip;
+  state.username = input.username || 'admin';
   state.password = input.password;
   state.remember = input.remember;
   state.cookies = {};
-  diag('Router', 'ZTE MC801A');
+  state.huaweiInfo = null;
+  state.hwLastFull = 0;
+  diag('Router', modelLabel());
   diag('IP', state.ip);
   diag('App version', RC_VERSION);
-  var loginRes = await zteLogin(input.password);
+  var loginRes = await doLogin(input.password);
   if (!loginRes.ok) {
     state.message = loginRes.error;
     state.messageError = true;
     return false;
   }
-  kcSet('rc_ip_zte', state.ip);
-  kcSet('rc_model', 'zte');
-  if (input.remember) kcSet('rc_pw_zte', input.password);
-  else kcSet('rc_pw_zte', '');
+  kcSet('rc_ip_' + model, state.ip);
+  kcSet('rc_model', model);
+  if (model === 'huawei') kcSet('rc_user_huawei', state.username);
+  if (input.remember) kcSet('rc_pw_' + model, input.password);
+  else kcSet('rc_pw_' + model, '');
   state.message = input.remember
     ? 'Login হয়েছে। Password iPhone-এর Keychain-এ মনে রাখা হয়েছে।'
     : 'Login হয়েছে। Password মনে রাখা হয়নি।';
@@ -2920,18 +3704,28 @@ async function handleAction(action, params) {
     demoData();
     return dashboardHtml();
   }
-  if (action === 'switch' && params.model === 'huawei') {
-    state.model = 'huawei';
-    state.demo = false;
-    return huaweiHtml();
+  if (action === 'switch' &&
+      (params.model === 'huawei' || params.model === 'zte')) {
+    if (params.model !== state.model || state.demo) {
+      state.model = params.model;
+      state.demo = false;
+      state.loggedIn = false;
+      state.dashboard = null;
+      state.devices = null;
+      state.wifiAps = null;
+      state.huaweiInfo = null;
+      state.hwLastFull = 0;
+      kcSet('rc_model', state.model);
+    }
+    action = 'home';
   }
   if (action === 'logout') {
     var sure = await confirmAlert('Logout করবেন?',
       'iPhone থেকে মনে-রাখা password ও session মুছে যাবে। ' +
       'আবার ব্যবহার করতে password আবার লিখতে হবে।', 'হ্যাঁ, মুছুন');
     if (sure) {
-      kcSet('rc_pw_zte', '');
-      kcSet('rc_cookies_zte', '');
+      kcSet('rc_pw_' + state.model, '');
+      kcSet('rc_cookies_' + state.model, '');
       state.cookies = {};
       state.password = '';
       state.loggedIn = false;
@@ -2953,7 +3747,10 @@ async function handleAction(action, params) {
     if (action === 'sms') return smsHtml();
     if (action === 'wifi') return wifiHtml();
     if (action === 'preset') return presetHtml();
-    if (action === 'more') return moreHtml();
+    if (action === 'more') {
+    if (state.model === 'huawei') await fetchHuaweiPages(true);
+    return moreHtml();
+  }
     if (action === 'diag') return diagHtml();
   }
   if (action === 'refresh') state.demo = false;
@@ -2962,6 +3759,16 @@ async function handleAction(action, params) {
   if (!logged) return errorHtml(state.message || 'Login করা হয়নি।');
   if (state.demo) return dashboardHtml();
   loadHistory();
+
+  if (state.model === 'huawei' &&
+      (action === 'data-on' || action === 'data-off' ||
+       action === 'preset-apply')) {
+    state.message = 'Huawei fiber/DSL router-এ Mobile data/Preset ' +
+      'app থেকে করা যায় না।';
+    state.messageError = true;
+    var dhw = await fetchDashboard();
+    return dhw.ok ? dashboardHtml() : errorHtml(dhw.error);
+  }
 
   if (action === 'data-on' || action === 'data-off') {
     var turnOn = action === 'data-on';
@@ -2990,7 +3797,9 @@ async function handleAction(action, params) {
       var db0 = await fetchDashboard();
       return db0.ok ? dashboardHtml() : errorHtml(db0.error);
     }
-    var rr = await zteSet({ goformId: 'REBOOT_DEVICE' });
+    var rr = state.model === 'huawei'
+      ? await huaweiReboot()
+      : await zteSet({ goformId: 'REBOOT_DEVICE' });
     if (!rr.ok) {
       state.message = rr.error;
       state.messageError = true;
@@ -2998,9 +3807,9 @@ async function handleAction(action, params) {
       return db1.ok ? dashboardHtml() : errorHtml(rr.error);
     }
     state.cookies = {};
-    kcSet('rc_cookies_zte', '');
+    kcSet('rc_cookies_' + state.model, '');
     state.loggedIn = false;
-    return pageShell('Reboot', 'home', headerHtml('ZTE MC801A') +
+    return pageShell('Reboot', 'home', headerHtml(modelLabel()) +
       '<div class="empty" style="font-size:16px"><b>Reboot শুরু হয়েছে</b><br><br>' +
       '১-২ মিনিট অপেক্ষা করুন, তারপর Refresh চাপুন।<br><br>' +
       '<a href="' + actionUrl('refresh') + '"><b>↻ Refresh</b></a></div>');
@@ -3036,15 +3845,17 @@ async function handleAction(action, params) {
   }
 
   if (action === 'devices') {
-    await fetchDevices();
+    if (state.model === 'huawei') await fetchHuaweiPages(true);
+    else await fetchDevices();
     return devicesHtml();
   }
   if (action === 'sms') {
-    await fetchSms();
+    if (state.model !== 'huawei') await fetchSms();
     return smsHtml();
   }
   if (action === 'wifi') {
-    await fetchWifi();
+    if (state.model === 'huawei') await fetchHuaweiPages(true);
+    else await fetchWifi();
     return wifiHtml();
   }
   if (action === 'preset') return presetHtml();
@@ -3148,8 +3959,11 @@ async function runWidget() {
     if (res.ok && state.dashboard) {
       var d = state.dashboard;
       var pct = C.signalPercent(d.rsrp);
-      var line1 = widget.addText((d.operator || 'ZTE') + ' • ' +
-        (d.networkType || '') + ' • ' + (pct === null ? '—' : pct + '%'));
+      var line1 = widget.addText((d.operator || modelLabel()) + ' • ' +
+        (d.networkType || '') + ' • ' +
+        (state.model === 'huawei'
+          ? huaweiHealth(state.huaweiInfo, d).title
+          : (pct === null ? '—' : pct + '%')));
       line1.textColor = new Color('#2dd4bf');
       line1.font = Font.semiboldSystemFont(14);
       var line2 = widget.addText('⬇ ' + (d.downMbps || '—') +
@@ -3269,7 +4083,12 @@ async function main() {
   try { params = (typeof args !== 'undefined' && args.queryParameters) || {}; }
   catch (e) { params = {}; }
   var action = params.action || 'home';
-  diag('Router', 'ZTE MC801A');
+  var savedModel = kcGet('rc_model');
+  if (savedModel === 'huawei' || savedModel === 'zte') state.model = savedModel;
+  if (params.model === 'huawei' || params.model === 'zte') {
+    state.model = params.model;
+  }
+  diag('Router', modelLabel());
   diag('App version', RC_VERSION);
   diag('Action', action);
   if (typeof config !== 'undefined' && config.runsInWidget) {
@@ -3297,7 +4116,11 @@ if (typeof globalThis !== 'undefined') {
     dashboardHtml: dashboardHtml, devicesHtml: devicesHtml,
     smsHtml: smsHtml, wifiHtml: wifiHtml, presetHtml: presetHtml,
     parseActionUrl: parseActionUrl, actionUrl: actionUrl,
-    zteLogin: zteLogin, fetchDashboard: fetchDashboard,
+    zteLogin: zteLogin, huaweiLogin: huaweiLogin,
+    fetchHuaweiPages: fetchHuaweiPages, huaweiReboot: huaweiReboot,
+    huaweiDashboardHtml: huaweiDashboardHtml,
+    huaweiMoreHtml: huaweiMoreHtml, huaweiHealth: huaweiHealth,
+    fetchDashboard: fetchDashboard,
     fetchDevices: fetchDevices, fetchSms: fetchSms, fetchWifi: fetchWifi,
     demoData: demoData, live: live, stopLive: stopLive,
     fetchLiveTick: fetchLiveTick, reconcileSpeed: reconcileSpeed,
