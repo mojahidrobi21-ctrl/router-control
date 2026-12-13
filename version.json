@@ -1,0 +1,13 @@
+{
+  "android": {
+    "versionName": "1.6",
+    "versionCode": 7,
+    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.6.apk.b64",
+    "notesBn": "GitHub update system চালু হলো। এখন থেকে নতুন version app-এর ভিতর থেকেই download/install করা যাবে।"
+  },
+  "ios": {
+    "version": "1.3",
+    "scriptUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl.js",
+    "notesBn": "GitHub update system চালু হলো। নতুন version এলে app নিজেই জানাবে ও update করে দেবে।"
+  }
+}

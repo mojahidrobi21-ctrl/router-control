@@ -1,0 +1,3316 @@
+// Variables used by Scriptable.
+// These must be at the very top of the file. Do not edit.
+// icon-color: teal; icon-glyph: wifi;
+/* Pure-JS SHA-256 / MD5 / base64 for Scriptable.
+   Scriptable (JavaScriptCore) exposes no built-in hash API, so these are
+   embedded. SHA-256 output is UPPERCASE hex and MD5 is lowercase hex,
+   matching the Android app (Crypto.sha256Upper / md5Lower) byte for byte,
+   which the ZTE login variants and AD token depend on.
+   Input is UTF-8 encoded first, exactly like Android's getBytes("UTF-8"). */
+
+function rcUtf8Bytes(str) {
+  var s = String(str === null || str === undefined ? '' : str);
+  var out = [];
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c < 0x80) {
+      out.push(c);
+    } else if (c < 0x800) {
+      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      var c2 = s.charCodeAt(i + 1);
+      if (c2 >= 0xdc00 && c2 <= 0xdfff) {
+        var cp = 0x10000 + ((c - 0xd800) * 0x400) + (c2 - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f),
+                 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        i++;
+      } else {
+        out.push(0xef, 0xbf, 0xbd); /* replacement char, like UTF-8 encoders */
+      }
+    } else if (c >= 0xdc00 && c <= 0xdfff) {
+      out.push(0xef, 0xbf, 0xbd);
+    } else {
+      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    }
+  }
+  return out;
+}
+
+function rcHex(bytes, upper) {
+  var digits = upper ? '0123456789ABCDEF' : '0123456789abcdef';
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) {
+    out += digits[(bytes[i] >> 4) & 0xf] + digits[bytes[i] & 0xf];
+  }
+  return out;
+}
+
+/* ---------------- SHA-256 ---------------- */
+var RC_SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+];
+
+function rcSha256Bytes(input) {
+  function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+  var bytes = input.slice();
+  var bitLenHi = Math.floor(input.length / 0x20000000);
+  var bitLenLo = (input.length << 3) >>> 0;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  bytes.push((bitLenHi >>> 24) & 0xff, (bitLenHi >>> 16) & 0xff,
+             (bitLenHi >>> 8) & 0xff, bitLenHi & 0xff,
+             (bitLenLo >>> 24) & 0xff, (bitLenLo >>> 16) & 0xff,
+             (bitLenLo >>> 8) & 0xff, bitLenLo & 0xff);
+  var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+           0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  var w = new Array(64);
+  for (var block = 0; block < bytes.length; block += 64) {
+    var t;
+    for (t = 0; t < 16; t++) {
+      var j = block + t * 4;
+      w[t] = ((bytes[j] << 24) | (bytes[j + 1] << 16) |
+              (bytes[j + 2] << 8) | bytes[j + 3]) | 0;
+    }
+    for (t = 16; t < 64; t++) {
+      var s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+      var s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+    }
+    var a = H[0], b = H[1], c = H[2], d = H[3];
+    var e = H[4], f = H[5], g = H[6], h = H[7];
+    for (t = 0; t < 64; t++) {
+      var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      var ch = (e & f) ^ (~e & g);
+      var temp1 = (h + S1 + ch + RC_SHA256_K[t] + w[t]) | 0;
+      var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      var maj = (a & b) ^ (a & c) ^ (b & c);
+      var temp2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + temp1) | 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0;
+    H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0;
+    H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  var out = [];
+  H.forEach(function (x) {
+    out.push((x >>> 24) & 0xff, (x >>> 16) & 0xff, (x >>> 8) & 0xff, x & 0xff);
+  });
+  return out;
+}
+
+function rcSha256Upper(text) {
+  return rcHex(rcSha256Bytes(rcUtf8Bytes(text)), true);
+}
+
+/* ---------------- MD5 ---------------- */
+var RC_MD5_S = [
+  7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+  5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+  6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+];
+var RC_MD5_K = [];
+for (var rcMd5I = 0; rcMd5I < 64; rcMd5I++) {
+  RC_MD5_K.push(Math.floor(Math.abs(Math.sin(rcMd5I + 1)) * 4294967296) | 0);
+}
+
+function rcMd5Bytes(input) {
+  function rotl(x, n) { return (x << n) | (x >>> (32 - n)); }
+  var bytes = input.slice();
+  var bitLenLo = (input.length << 3) >>> 0;
+  var bitLenHi = Math.floor(input.length / 0x20000000) >>> 0;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  var i;
+  for (i = 0; i < 4; i++) bytes.push((bitLenLo >>> (8 * i)) & 0xff);
+  for (i = 0; i < 4; i++) bytes.push((bitLenHi >>> (8 * i)) & 0xff);
+  var a0 = 0x67452301 | 0, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476 | 0;
+  var M = new Array(16);
+  for (var block = 0; block < bytes.length; block += 64) {
+    for (i = 0; i < 16; i++) {
+      var j = block + i * 4;
+      M[i] = (bytes[j] | (bytes[j + 1] << 8) | (bytes[j + 2] << 16) |
+              (bytes[j + 3] << 24)) | 0;
+    }
+    var A = a0, B = b0, C = c0, D = d0;
+    for (i = 0; i < 64; i++) {
+      var F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = (F + A + RC_MD5_K[i] + M[g]) | 0;
+      A = D; D = C; C = B;
+      B = (B + rotl(F, RC_MD5_S[i])) | 0;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }
+  var out = [];
+  [a0, b0, c0, d0].forEach(function (x) {
+    out.push(x & 0xff, (x >>> 8) & 0xff, (x >>> 16) & 0xff, (x >>> 24) & 0xff);
+  });
+  return out;
+}
+
+function rcMd5Lower(text) {
+  return rcHex(rcMd5Bytes(rcUtf8Bytes(text)), false);
+}
+
+/* ---------------- base64 (UTF-8) ---------------- */
+function rcBase64(text) {
+  var bytes = rcUtf8Bytes(text);
+  var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  var out = '';
+  for (var i = 0; i < bytes.length; i += 3) {
+    var b0 = bytes[i];
+    var b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    var b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += chars[b0 >> 2];
+    out += chars[((b0 & 3) << 4) | (b1 >> 4)];
+    out += i + 1 < bytes.length ? chars[((b1 & 15) << 2) | (b2 >> 6)] : '=';
+    out += i + 2 < bytes.length ? chars[b2 & 63] : '=';
+  }
+  return out;
+}
+
+/* Router Control core helpers — pure functions, unit-tested with Node.
+   No network, no storage, no password logging anywhere in here. */
+(function (root) {
+  'use strict';
+
+  function num(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = parseFloat(String(v).replace(/[^0-9.\-]/g, ''));
+    return isNaN(n) ? null : n;
+  }
+  function str(v) { return (v === null || v === undefined) ? '' : String(v).trim(); }
+
+  /* ZTE login password encodings (firmware variants).
+     sha256 = uppercase-hex SHA-256 function, b64 = base64 function.
+     variant 2: sha256(sha256(pw) + LD)   (most MC801A firmwares)
+     variant 1: sha256(base64(pw))
+     variant 0: base64(pw)                                        */
+  function ztePassword(pw, ld, variant, sha256, b64) {
+    if (variant === 2) return sha256(sha256(pw) + (ld || ''));
+    if (variant === 1) return sha256(b64(pw));
+    return b64(pw);
+  }
+
+  /* ZTE set-command AD token: md5(md5(wa_inner_version + cr_version) + RD) */
+  function zteAdToken(waInner, crVersion, rd, md5) {
+    return md5(md5(str(waInner) + str(crVersion)) + str(rd));
+  }
+
+  /* Huawei ONT login form body. Password is base64, as the router's own
+     login page sends it. Token comes from /asp/GetRandCount.asp. */
+  function huaweiLoginBody(username, pw, token, b64) {
+    return 'UserName=' + encodeURIComponent(username) +
+      '&PassWord=' + encodeURIComponent(b64(pw)) +
+      '&Language=english&x.X_HW_Token=' + encodeURIComponent(str(token));
+  }
+
+  /* LTE band mask for BAND_SELECT: bit (band-1), hex string. */
+  function lteBandMask(bands) {
+    var mask = 0n;
+    bands.forEach(function (b) { mask |= (1n << BigInt(b - 1)); });
+    return '0x' + mask.toString(16);
+  }
+  /* NR5G band mask for WAN_PERFORM_NR5G_BAND_LOCK: bit (band-1), decimal. */
+  function nrBandMask(bands) {
+    var mask = 0n;
+    bands.forEach(function (b) { mask |= (1n << BigInt(b - 1)); });
+    return mask.toString(10);
+  }
+
+  function formatBytes(bytes) {
+    var n = num(bytes);
+    if (n === null) return null;
+    if (n < 1024) return n.toFixed(0) + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+  /* realtime_*_thrpt on ZTE is bytes/second. */
+  function formatMbps(bytesPerSec) {
+    var n = num(bytesPerSec);
+    if (n === null) return null;
+    return (n * 8 / 1e6).toFixed(1);
+  }
+
+  function signalQuality(rsrp) {
+    var n = num(rsrp);
+    if (n === null) return { label: 'জানা নেই', cls: 'q-unknown' };
+    if (n >= -80) return { label: 'খুব ভালো', cls: 'q-good' };
+    if (n >= -90) return { label: 'ভালো', cls: 'q-good' };
+    if (n >= -100) return { label: 'মাঝারি', cls: 'q-mid' };
+    if (n >= -110) return { label: 'দুর্বল', cls: 'q-bad' };
+    return { label: 'খুব দুর্বল', cls: 'q-bad' };
+  }
+
+  function networkLabel(t) {
+    t = str(t).toUpperCase();
+    if (!t) return null;
+    if (t.indexOf('ENDC') >= 0 || t.indexOf('NR') >= 0 || t.indexOf('5G') >= 0) return '5G';
+    if (t.indexOf('LTE') >= 0 || t.indexOf('4G') >= 0) return '4G LTE';
+    if (t.indexOf('WCDMA') >= 0 || t.indexOf('HSPA') >= 0 || t.indexOf('3G') >= 0) return '3G';
+    if (t.indexOf('GSM') >= 0 || t.indexOf('EDGE') >= 0 || t.indexOf('2G') >= 0) return '2G';
+    if (t === 'NO_SERVICE' || t === 'LIMITED_SERVICE') return 'সিগন্যাল নেই';
+    return str(t);
+  }
+
+  /* First non-empty value among alternative key spellings (firmwares
+     differ: e.g. Z5g_SINR vs Z5g_snr, wan_apn vs m_profile_name). */
+  function firstStr(d, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      var v = str(d[keys[i]]);
+      if (v) return v;
+    }
+    return '';
+  }
+  function firstNum(d, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      if (str(d[keys[i]]) !== '') {
+        var n = num(d[keys[i]]);
+        if (n !== null) return n;
+      }
+    }
+    return null;
+  }
+  /* Band label: "LTE BAND 3" stays, bare "3" -> "LTE BAND 3",
+     NR "78"/"n78" -> "n78". */
+  function bandLabel(raw, isNr) {
+    var v = str(raw);
+    if (!v) return null;
+    if (isNr) {
+      var m = v.match(/(\d+)/);
+      return m ? 'n' + m[1] : v;
+    }
+    if (/^\d+$/.test(v)) return 'LTE BAND ' + v;
+    return v;
+  }
+  /* lte_pci / cell_id are HEX strings on MC801A (Miononno code does
+     parseInt(v,16)). Convert only when hex letters / 0x make it
+     unambiguous; pure-digit values are kept as-is. */
+  function hexOrDec(raw) {
+    var v = str(raw);
+    if (!v) return null;
+    if (/^0x[0-9a-fA-F]+$/.test(v)) return String(parseInt(v, 16));
+    if (/^[0-9a-fA-F]*[a-fA-F][0-9a-fA-F]*$/.test(v)) return String(parseInt(v, 16));
+    return v;
+  }
+  function caLabel(raw) {
+    var v = str(raw);
+    if (!v) return null;
+    if (/deactiv/i.test(v)) return 'CA বন্ধ';
+    if (/activ/i.test(v)) return 'CA চালু';
+    return v;
+  }
+
+  /* Normalize a merged ZTE goform JSON object into dashboard fields.
+     Missing/empty fields stay null so the UI can say "পাওয়া যায়নি"
+     instead of showing fake zeros. Alternative key spellings are
+     checked for every field (firmware variation). */
+  function parseZteDashboard(d) {
+    d = d || {};
+    var is5g = !!firstStr(d, ['Z5g_rsrp', 'nr5g_rsrp']) ||
+               /ENDC|NR/i.test(str(d.network_type));
+    var temp = null;
+    var tempKeys = ['pm_sensor_mdm', 'pm_modem_5g', 'pm_sensor_5g',
+                    'wifi_chip_temp', 'pm_sensor_ambient'];
+    for (var i = 0; i < tempKeys.length; i++) {
+      var t = num(d[tempKeys[i]]);
+      if (t !== null && t > 0 && t <= 120) { temp = t; break; }
+    }
+    var online = /connected/i.test(str(d.ppp_status)) ||
+                 /connected/i.test(str(d.wan_connect_status));
+    var sessionDown = firstNum(d, ['realtime_rx_bytes', 'total_rx_bytes']);
+    var sessionUp = firstNum(d, ['realtime_tx_bytes', 'total_tx_bytes']);
+    var monthDown = firstNum(d, ['monthly_rx_bytes', 'month_rx_bytes']);
+    var monthUp = firstNum(d, ['monthly_tx_bytes', 'month_tx_bytes']);
+    var sta = firstNum(d, ['wifi_access_sta_num']);
+    if (sta === null) {
+      var s1 = num(d.wifi_chip1_ssid1_access_sta_num);
+      var s2 = num(d.wifi_chip2_ssid1_access_sta_num);
+      if (s1 !== null || s2 !== null) sta = (s1 || 0) + (s2 || 0);
+    }
+    var operator = firstStr(d, ['network_provider', 'network_provider_fullname',
+                                'operator_name']);
+    if (!operator) {
+      var spn = str(d.spn_name_data);
+      if (/^[A-Za-z][A-Za-z0-9 .\-]{1,30}$/.test(spn)) operator = spn;
+    }
+    return {
+      networkType: networkLabel(d.network_type),
+      operator: operator || null,
+      signalBar: firstNum(d, ['signalbar', 'signal_bar']),
+      rsrp: is5g ? firstNum(d, ['Z5g_rsrp', 'nr5g_rsrp', 'lte_rsrp', 'rsrp'])
+                 : firstNum(d, ['lte_rsrp', 'rsrp', 'Z5g_rsrp', 'nr5g_rsrp']),
+      rsrq: is5g ? firstNum(d, ['Z5g_rsrq', 'nr5g_rsrq', 'lte_rsrq', 'rsrq'])
+                 : firstNum(d, ['lte_rsrq', 'rsrq', 'Z5g_rsrq', 'nr5g_rsrq']),
+      sinr: is5g ? firstNum(d, ['Z5g_SINR', 'Z5g_snr', 'nr5g_sinr', 'lte_snr', 'lte_sinr', 'sinr'])
+                 : firstNum(d, ['lte_snr', 'lte_sinr', 'sinr', 'Z5g_SINR', 'Z5g_snr']),
+      band: bandLabel(firstStr(d, ['wan_active_band', 'lte_band']), false) ||
+            bandLabel(firstStr(d, ['nr5g_action_band', 'ZCELLINFO_band']), true),
+      ca: caLabel(d.wan_lte_ca),
+      caPcell: firstStr(d, ['lte_ca_pcell_band']) || null,
+      caScell: firstStr(d, ['lte_ca_scell_band']) || null,
+      pci: hexOrDec(firstStr(d, ['lte_pci', 'nr5g_pci'])),
+      earfcn: firstStr(d, ['wan_active_channel', 'lte_earfcn',
+                           'nr5g_action_channel']) || null,
+      cellId: hexOrDec(firstStr(d, ['cell_id', 'nr5g_cell_id', 'Z5g_CELL_ID'])),
+      tempC: temp,
+      wanIp: firstStr(d, ['wan_ipaddr', 'static_wan_ipaddr',
+                          'ipv6_wan_ipaddr']) || null,
+      online: online,
+      dataOn: online,
+      downMbps: formatMbps(firstNum(d, ['realtime_rx_thrpt',
+                                         'realtime_rx_throughput'])),
+      upMbps: formatMbps(firstNum(d, ['realtime_tx_thrpt',
+                                       'realtime_tx_throughput'])),
+      sessionBytes: (sessionDown !== null && sessionUp !== null)
+        ? sessionDown + sessionUp : null,
+      sessionDown: sessionDown,
+      sessionUp: sessionUp,
+      monthBytes: (monthDown !== null && monthUp !== null)
+        ? monthDown + monthUp : null,
+      monthDown: monthDown,
+      monthUp: monthUp,
+      apn: firstStr(d, ['wan_apn', 'APN_name', 'apn_name', 'm_profile_name',
+                        'profile_name']) || null,
+      bearer: firstStr(d, ['bearer_preference', 'BearerPreference',
+                           'net_select_mode']) || null,
+      staNum: sta
+    };
+  }
+
+  /* v1.4 tolerant device parser: array under many keys, top-level
+     array, string-encoded JSON, packed "name;mac;ip;time|..." records,
+     object maps, and hostname/ip/mac field-name variants. */
+  var DEVICE_KEYS = ['lan_station_list','station_list','wifi_station_list',
+    'wlan_station_list','wifi_sta_list','sta_list','dhcp_client_list',
+    'dhcp_list','client_list','connected_device_list','lan_client_list',
+    'devices','list','data'];
+  function deviceFromObject(x) {
+    if (!x || typeof x !== 'object') return null;
+    var name = firstStr(x, ['hostname','host_name','name','device_name','client_name','HostName']);
+    var ip = firstStr(x, ['ip_addr','ip','ipaddr','ipv4','address','IP','IpAddr']);
+    var mac = firstStr(x, ['mac_addr','mac','macaddr','hwaddr','MAC','MacAddr']);
+    if (!name && !ip && !mac) return null;
+    var type = firstStr(x, ['connect_type','type','interface','ssid','band','link_type']);
+    return { name: (name && name !== '--') ? name : null,
+      ip: ip || null, mac: mac || null,
+      connectSec: firstNum(x, ['connect_time','online_time','lease_time','duration','ConnectTime']),
+      type: type || null };
+  }
+  function parsePackedDevices(text) {
+    var out = [];
+    str(text).split(/[|\n]/).forEach(function (rec) {
+      var parts = rec.split(/[;,]/).map(function (v) { return v.trim(); }).filter(Boolean);
+      if (parts.length < 2) return;
+      var dev = { name: null, ip: null, mac: null, connectSec: null, type: null };
+      parts.forEach(function (part) {
+        if (/^(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(part)) dev.mac = part;
+        else if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(part)) dev.ip = part;
+        else if (/^\d+$/.test(part) && dev.connectSec === null) dev.connectSec = num(part);
+        else if (!dev.name && part !== '--') dev.name = part;
+      });
+      if (dev.ip || dev.mac) out.push(dev);
+    });
+    return out;
+  }
+  function parseZteDevices(d) {
+    if (!d) return [];
+    if (typeof d === 'string') {
+      var pj = parseJsonTolerant(d);
+      if (pj.ok) return parseZteDevices(pj.data);
+      return parsePackedDevices(d);
+    }
+    if (Array.isArray(d)) {
+      var arr = d.map(deviceFromObject).filter(Boolean);
+      if (arr.length) return arr;
+      return d.reduce(function (acc, x) {
+        return acc.concat(typeof x === 'string' ? parsePackedDevices(x) : []);
+      }, []);
+    }
+    for (var i = 0; i < DEVICE_KEYS.length; i++) {
+      var v = d[DEVICE_KEYS[i]];
+      if (v === undefined || v === null || v === '') continue;
+      var parsed = parseZteDevices(v);
+      if (parsed.length) return parsed;
+      if (Array.isArray(v)) return []; /* key present but empty: real answer */
+    }
+    /* object map {mac: {ip,...}} */
+    var vals = Object.keys(d).map(function (k) { return d[k]; })
+      .filter(function (v) { return v && typeof v === 'object'; });
+    var mapped = vals.map(deviceFromObject).filter(Boolean);
+    return mapped;
+  }
+  /* Read-only device strategies, tried in order until one yields rows.
+     lan_station_list is the documented MC801A endpoint (zaage.it);
+     the rest cover MF/MC-family firmware variants. */
+  function deviceStrategies() {
+    return [
+      { label: 'lan_station_list', cmds: 'lan_station_list', single: true },
+      { label: 'lan_station_list(multi)', cmds: 'lan_station_list', single: false },
+      { label: 'station_list', cmds: 'station_list', single: true },
+      { label: 'wifi_station_list', cmds: 'wifi_station_list', single: true },
+      { label: 'wlan_station_list', cmds: 'wlan_station_list', single: true },
+      { label: 'dhcp_client_list', cmds: 'dhcp_client_list', single: true },
+      { label: 'connected_device_list', cmds: 'connected_device_list', single: true }
+    ];
+  }
+  /* SAFE diagnostics: key names + counts only, never values. */
+  function keySummary(data) {
+    if (!data || typeof data !== 'object') return 'key নেই';
+    var keys = Object.keys(data);
+    if (!keys.length) return 'key নেই';
+    return keys.slice(0, 24).map(function (k) {
+      var v = data[k];
+      return k + (Array.isArray(v) ? '[' + v.length + ']' : (str(v) ? '=ভরা' : '=খালি'));
+    }).join(', ');
+  }
+
+  /* queryAccessPointInfo may carry the Wi-Fi password (base64 on some
+     firmwares). Used only to prefill the local Wi-Fi QR; never logged. */
+  function decodeWifiPassword(ap) {
+    var raw = str(ap.Passphrase) || str(ap.Password) || str(ap.WPAPassphrase) ||
+      str(ap.WpaPassphrase) || str(ap.KeyPassphrase);
+    if (!raw) return '';
+    if (/^[A-Za-z0-9+/=]+$/.test(raw) && raw.length % 4 === 0 && raw.length >= 8) {
+      try {
+        var decoded = (typeof atob !== 'undefined')
+          ? decodeURIComponent(escape(atob(raw)))
+          : Buffer.from(raw, 'base64').toString('utf8');
+        if (decoded && /^[\x20-\x7E\u0980-\u09FF]+$/.test(decoded)) return decoded;
+      } catch (e) { /* fall through to raw */ }
+    }
+    return raw;
+  }
+  function parseZteWifi(d) {
+    var aps = [];
+    if (d && Array.isArray(d.ResponseList)) {
+      d.ResponseList.forEach(function (ap) {
+        if (!str(ap.SSID)) return;
+        aps.push({
+          ssid: str(ap.SSID),
+          band: str(ap.Band) === 'a' ? '5 GHz' : '2.4 GHz',
+          chip: num(ap.ChipIndex),
+          index: num(ap.AccessPointIndex),
+          on: str(ap.AccessPointSwitchStatus) === '1',
+          auth: str(ap.AuthMode) || null,
+          wifiPassword: decodeWifiPassword(ap),
+          stations: num(ap.CurrentStationNumber),
+          channel: str(ap.Channel) || null,
+          bandwidth: str(ap.BandWidth) || null,
+          maxStations: num(ap.ApMaxStationNumber),
+          hidden: str(ap.ApBroadcastDisabled) === '1',
+          guest: num(ap.AccessPointIndex) > 0
+        });
+      });
+      if (aps.length) return aps;
+    }
+    if (d && str(d.wifi_chip1_ssid1_ssid)) aps.push({
+      ssid: str(d.wifi_chip1_ssid1_ssid), band: '2.4 GHz', chip: 0, index: 0,
+      on: str(d.wifi_chip1_ssid1_switch_onoff) !== '0',
+      auth: str(d.wifi_chip1_ssid1_auth_mode) || null, stations: num(d.wifi_chip1_ssid1_access_sta_num)
+    });
+    if (d && str(d.wifi_chip2_ssid1_ssid)) aps.push({
+      ssid: str(d.wifi_chip2_ssid1_ssid), band: '5 GHz', chip: 1, index: 0,
+      on: str(d.wifi_chip2_ssid1_switch_onoff) !== '0',
+      auth: str(d.wifi_chip2_ssid1_auth_mode) || null, stations: num(d.wifi_chip2_ssid1_access_sta_num)
+    });
+    return aps;
+  }
+
+  /* Huawei pages are HTML with JS variable dumps; pull out what we safely can. */
+  function stripHtml(html) {
+    return str(html)
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function parseHuaweiInfo(html) {
+    var text = stripHtml(html);
+    var ssids = [];
+    var re = /SSID[^A-Za-z0-9]{0,12}([A-Za-z0-9_\-]{2,32})/g, m;
+    while ((m = re.exec(text)) !== null && ssids.length < 4) {
+      if (ssids.indexOf(m[1]) < 0 && !/^(Name|Hide|Enable|Index)$/i.test(m[1])) ssids.push(m[1]);
+    }
+    var ips = text.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) || [];
+    var macs = text.match(/\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b/g) || [];
+    var optical = null;
+    var om = text.match(/(-?\d+(?:\.\d+)?)\s*dBm/);
+    if (om) optical = om[1] + ' dBm';
+    return { ssids: ssids, ips: ips.slice(0, 8), macs: macs.slice(0, 16),
+             optical: optical, textSample: text.slice(0, 600) };
+  }
+
+  /* ---- v1.1: tolerant ZTE first-contact helpers ----
+     Real-device failure: first goform GET returned a body JSON.parse
+     rejected ("badjson") before any password was sent. These helpers make
+     parsing tolerant and the attempt sequence explicit + testable. */
+
+  /* Parse JSON tolerantly: strip BOM, ignore leading/trailing junk around
+     the first {...} object (some firmwares prepend/append junk). Returns
+     {ok:true,data} or {ok:false,data:{}}. Never throws. */
+  function parseJsonTolerant(body) {
+    var s = str(body).replace(/^\uFEFF/, '');
+    if (!s) return { ok: false, data: {} };
+    try { return { ok: true, data: JSON.parse(s) }; } catch (e) { /* try extract */ }
+    var start = s.indexOf('{');
+    var end = s.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try { return { ok: true, data: JSON.parse(s.slice(start, end + 1)) }; }
+      catch (e2) { /* fall through */ }
+    }
+    return { ok: false, data: {} };
+  }
+
+  /* Classify a response body for SAFE diagnostics (never log the body). */
+  function bodyClass(body) {
+    var s = str(body).replace(/^\uFEFF/, '');
+    if (!s) return 'empty';
+    var c = s.charAt(0);
+    if (c === '<') return 'HTML';
+    if (c === '{' || c === '[') return 'JSON';
+    return 'text';
+  }
+
+  /* Browser-like AJAX headers the ZTE web UI itself sends (jQuery):
+     Referer to the UI page, X-Requested-With, JSON Accept. */
+  function zteAjaxHeaders(ip) {
+    return {
+      'Referer': 'http://' + ip + '/index.html',
+      'X-Requested-With': 'XMLHttpRequest',
+      'Accept': 'application/json, text/javascript, */*; q=0.01'
+    };
+  }
+
+  /* Read-only first-contact GET attempts, in order. All are safe to repeat
+     (no password, no lockout risk). Cache-buster like jQuery ajax. */
+  function zteFirstContactAttempts(ts) {
+    var base = '/goform/goform_get_cmd_process?isTest=false';
+    var bust = '&_=' + ts;
+    return [
+      { label: 'LD', path: base + '&cmd=LD' + bust },
+      { label: 'version+LD', path: base + '&multi_data=1&cmd=wa_inner_version,cr_version,RD,LD' + bust },
+      { label: 'LD+SHA256-flag', path: base + '&multi_data=1&cmd=LD,WEB_ATTR_IF_SUPPORT_SHA256' + bust },
+      { label: 'LD+flag+version', path: base + '&multi_data=1&cmd=LD,WEB_ATTR_IF_SUPPORT_SHA256,wa_inner_version,cr_version' + bust }
+    ];
+  }
+
+  /* Which login variants to POST, in order, max 3 (lockout safety).
+     Without an LD token only the LD-independent variants are tried. */
+  function zteLoginPlan(support, hasLd) {
+    support = str(support);
+    if (!hasLd) return [1, 0];
+    if (support === '2') return [2];
+    if (support === '1') return [1];
+    if (support === '0') return [0];
+    return [2, 1, 0];
+  }
+  function zteVariantLabel(variant) {
+    return variant === 2 ? 'SHA256+LD' : variant === 1 ? 'SHA256+base64' : 'base64';
+  }
+
+  /* One SAFE diagnostics line for a screenshot: status, content-type,
+     body length + class, redirect path, cookie NAMES. Never the body,
+     never tokens/passwords/hashes. resp: {status,error,body,meta,cookies} */
+  function diagAttemptLine(label, resp) {
+    resp = resp || {};
+    var meta = resp.meta || {};
+    if (resp.error) return label + ': ব্যর্থ (' + resp.error + ')';
+    var parts = ['HTTP ' + (resp.status || 0)];
+    if (meta.contentType) parts.push('type=' + meta.contentType);
+    var len = (meta.bodyBytes !== undefined && meta.bodyBytes !== null)
+      ? meta.bodyBytes : str(resp.body).length;
+    parts.push('len=' + len);
+    parts.push('body=' + bodyClass(resp.body));
+    if (meta.framing) parts.push('frame=' + meta.framing);
+    var redirects = meta.redirects || [];
+    if (redirects.length) parts.push('redirect=' + redirects.join('>'));
+    else if (meta.locationPath) parts.push('location=' + meta.locationPath);
+    var cookies = resp.cookies || [];
+    parts.push('cookie=' + (cookies.length ? cookies.join(',') : 'নেই'));
+    return label + ': ' + parts.join(' ');
+  }
+
+  /* ---- v1.2: signal ring, sparklines, data limit, Wi-Fi QR, SMS ---- */
+
+  /* Signal quality % for the ring: linear RSRP map, -120 dBm = 0%,
+     -80 dBm = 100%, clamped. Documented in README. */
+  function signalPercent(rsrp) {
+    var n = num(rsrp);
+    if (n === null) return null;
+    return Math.max(0, Math.min(100, Math.round((n + 120) / 40 * 100)));
+  }
+
+  /* Rolling history for sparklines (in-memory only). Null/NaN ignored. */
+  function pushHistory(arr, value, max) {
+    var out = (arr || []).slice();
+    var n = num(value);
+    if (n !== null) out.push(n);
+    max = max || 40;
+    while (out.length > max) out.shift();
+    return out;
+  }
+  /* SVG polyline points for values scaled into w x h (pad inside). */
+  function sparklinePoints(values, w, h, pad) {
+    var vals = (values || []).filter(function (v) { return num(v) !== null; })
+      .map(function (v) { return num(v); });
+    if (!vals.length) return '';
+    pad = pad === undefined ? 2 : pad;
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if (max === min) { max = min + 1; }
+    var iw = Math.max(1, w - pad * 2), ih = Math.max(1, h - pad * 2);
+    return vals.map(function (v, i) {
+      var x = vals.length === 1 ? pad + iw / 2 : pad + iw * i / (vals.length - 1);
+      var y = pad + ih * (1 - (v - min) / (max - min));
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+  }
+
+  /* Monthly data progress vs a user-set limit. No limit (null/0) ->
+     pct null: UI shows usage only, never a fake limit. */
+  function dataProgress(usedBytes, limitGB, alertPct) {
+    var used = num(usedBytes);
+    var limit = num(limitGB);
+    var alert = num(alertPct);
+    if (alert === null || alert <= 0 || alert > 100) alert = 80;
+    var out = { usedBytes: used, limitGB: (limit && limit > 0) ? limit : null,
+      alertPct: alert, pct: null, overLimit: false, alertReached: false };
+    if (used !== null && out.limitGB) {
+      out.pct = used / (out.limitGB * 1073741824) * 100;
+      out.overLimit = out.pct >= 100;
+      out.alertReached = out.pct >= alert;
+    }
+    return out;
+  }
+
+  /* Wi-Fi QR payload (ZXing format). Escape \ ; , : " in SSID/password.
+     Generated locally only; the QR contains the Wi-Fi password. */
+  function wifiQrEscape(s) {
+    return str(s).replace(/([\\;,:"])/g, '\\$1');
+  }
+  function wifiQrPayload(ssid, password, auth) {
+    ssid = str(ssid); password = password === null || password === undefined ? '' : String(password);
+    auth = str(auth).toUpperCase();
+    if (!password) auth = 'nopass';
+    else if (auth.indexOf('WEP') >= 0) auth = 'WEP';
+    else auth = 'WPA';
+    var p = 'WIFI:T:' + auth + ';S:' + wifiQrEscape(ssid) + ';';
+    if (auth !== 'nopass') p += 'P:' + wifiQrEscape(password) + ';';
+    return p + ';';
+  }
+
+  /* ZTE SMS content is UTF-16BE hex (UCS2): 4 hex chars per code unit,
+     e.g. "0048 0069" = "Hi", Bengali text uses 09xx units. Plain text
+     (non-hex) is returned unchanged. */
+  function decodeSmsContent(content) {
+    var s = str(content);
+    if (!s || s.length % 4 !== 0 || !/^[0-9A-Fa-f]+$/.test(s)) return s;
+    var out = '', plausible = 0, units = s.length / 4;
+    for (var i = 0; i < s.length; i += 4) {
+      var code = parseInt(s.substr(i, 4), 16);
+      if (code === 0) return s; /* NUL: not real SMS text */
+      if (code >= 0x20 || code === 0x0A || code === 0x0D || code === 0x09) plausible++;
+      out += String.fromCharCode(code);
+    }
+    return plausible === units ? out : s;
+  }
+  /* ZTE SMS date "YY,MM,DD,hh,mm,ss,+tz" -> "DD/MM/YYYY hh:mm". */
+  function formatSmsDate(raw) {
+    var m = str(raw).match(/^(\d{2}),(\d{2}),(\d{2}),(\d{2}),(\d{2}),(\d{2})/);
+    if (!m) return str(raw) || null;
+    return m[3] + '/' + m[2] + '/20' + m[1] + ' ' + m[4] + ':' + m[5];
+  }
+  /* v1.4 tolerant SMS parser: {messages:[...]}, {sms_data_total:[...]},
+     top-level array, string JSON; field variants; tag/sms_class
+     semantics differ per firmware so direction/read are best-effort.
+     Returns null when no message-list shape is present, [] if empty. */
+  function parseZteSms(data) {
+    if (typeof data === 'string') {
+      var pj = parseJsonTolerant(data);
+      return pj.ok ? parseZteSms(pj.data) : null;
+    }
+    var list = null;
+    if (Array.isArray(data)) list = data;
+    else if (data) {
+      var keys = ['messages','sms_data_total','sms_list','data','list'];
+      for (var i = 0; i < keys.length; i++)
+        if (Array.isArray(data[keys[i]])) { list = data[keys[i]]; break; }
+    }
+    if (!list) return null;
+    return list.map(function (m) {
+      m = m || {};
+      var tag = str(m.tag), cls = str(m.sms_class);
+      return {
+        id: firstStr(m, ['id','msg_id','index']) || null,
+        number: firstStr(m, ['number','phone','sender','address','Number']) || null,
+        text: decodeSmsContent(firstStr(m, ['content','text','body','message','MessageBody'])),
+        date: formatSmsDate(firstStr(m, ['date','time','sms_time'])),
+        unread: tag === '0' || tag === '1' && cls === '1' || str(m.read) === '0',
+        sent: cls === '4' || cls === '2' && tag === '1' || str(m.type) === 'sent'
+      };
+    }).filter(function (m) { return m.text || m.number; });
+  }
+  /* SMS read strategies: capacity first (sms_capacity_info, MC801A
+     documented) tells which store holds messages; then try both
+     stores (mem_store 1=device/NV on some, SIM on others — sources
+     disagree, so try 1,2,0) and tag variants. All read-only. */
+  function smsStrategies() {
+    var base = '/goform/goform_get_cmd_process?isTest=false&cmd=sms_data_total&page=0';
+    function mk(mem, tags, per) {
+      return { label: 'mem_store=' + mem + ' tags=' + tags,
+        path: base + '&data_per_page=' + per + '&mem_store=' + mem +
+          '&tags=' + tags + '&order_by=order+by+id+desc' };
+    }
+    return [mk(1,10,500), mk(2,10,500), mk(0,10,500),
+            mk(1,12,500), mk(2,12,500), mk(1,10,50)];
+  }
+  function parseSmsCapacity(d) {
+    d = d || {};
+    function n(k) { var v = num(d[k]); return v === null ? null : v; }
+    return { nvTotal: n('sms_nv_total'), simTotal: n('sms_sim_total'),
+      nvReceived: n('sms_nv_rev_total'), nvSent: n('sms_nv_send_total'),
+      simReceived: n('sms_sim_rev_total'), simSent: n('sms_sim_send_total'),
+      unread: firstNum(d, ['sms_unread_num','sms_dev_unread_num','sms_sim_unread_num']) };
+  }
+  /* SEND_SMS / DELETE_SMS / SET_MSG_READ: documented across the ZTE
+     goform family (MF823/MF79U/UFI tools). Body = UTF-16BE hex. */
+  function encodeSmsBody(text) {
+    var out = '';
+    var s = String(text || '');
+    for (var i = 0; i < s.length; i++)
+      out += ('0000' + s.charCodeAt(i).toString(16)).slice(-4).toUpperCase();
+    return out;
+  }
+  function smsTimeString(date) {
+    var d = date || new Date();
+    var tz = -d.getTimezoneOffset() / 60;
+    return (d.getFullYear() % 100) + ';' + (d.getMonth() + 1) + ';' + d.getDate() +
+      ';' + d.getHours() + ';' + d.getMinutes() + ';' + d.getSeconds() + ';' +
+      (tz >= 0 ? '+' : '') + tz;
+  }
+  function smsSendParams(number, text, date) {
+    return { goformId: 'SEND_SMS', notCallback: 'true',
+      Number: str(number), sms_time: smsTimeString(date),
+      MessageBody: encodeSmsBody(text), ID: '-1', encode_type: 'UNICODE' };
+  }
+  function smsDeleteParams(id) {
+    return { goformId: 'DELETE_SMS', msg_id: str(id), notCallback: 'true' };
+  }
+  function smsMarkReadParams(id) {
+    return { goformId: 'SET_MSG_READ', msg_id: str(id), tag: '2', notCallback: 'true' };
+  }
+  function parsePhonebook(data) {
+    var list = null;
+    if (Array.isArray(data)) list = data;
+    else if (data) {
+      var keys = ['pbm_data_total','phonebook','contacts','data','list'];
+      for (var i = 0; i < keys.length; i++)
+        if (Array.isArray(data[keys[i]])) { list = data[keys[i]]; break; }
+    }
+    if (!list) return null;
+    return list.map(function (c) {
+      c = c || {};
+      return { name: decodeSmsContent(firstStr(c, ['name','pbm_name','Name'])) || null,
+        number: firstStr(c, ['number','pbm_number','phone','Number']) || null };
+    }).filter(function (c) { return c.name || c.number; });
+  }
+  /* Cell lock (Miononno MC801A hack, documented): may need factory
+     reset to remove on some firmwares — UI must warn + typed confirm. */
+  function cellLockParams(pci, earfcn) {
+    return { goformId: 'LTE_LOCK_CELL_SET',
+      lte_pci_lock: str(pci), lte_earfcn_lock: str(earfcn) };
+  }
+  /* Normalize More-tab info fields (all read-only documented keys).
+     Sensitive values (IMEI/IMSI/MSISDN) are returned for in-app
+     display only; diagnostics must use keySummary(), never values. */
+  function parseZteInfo(d) {
+    d = d || {};
+    function f(keys) { return firstStr(d, keys) || null; }
+    return {
+      firmware: f(['wa_inner_version','cr_version','wa_version']),
+      webVersion: f(['web_version']), hardware: f(['hardware_version']),
+      buildTime: f(['build_version_time']), imei: f(['imei']),
+      imsi: f(['sim_imsi','imsi']), msisdn: f(['msisdn']),
+      pinStatus: f(['pin_status']), simRoam: f(['simcard_roam']),
+      operator: f(['network_provider','network_provider_fullname']),
+      modemState: f(['modem_main_state']), wanIp: f(['wan_ipaddr','static_wan_ipaddr']),
+      wanIpv6: f(['ipv6_wan_ipaddr']), pdpType: f(['pdp_type_ui','pdp_type']),
+      wanMode: f(['opms_wan_mode']), apn: f(['wan_apn','m_profile_name','profile_name']),
+      dnsMode: f(['dns_mode']), dns1: f(['prefer_dns_manual']),
+      dns2: f(['standby_dns_manual']), roaming: f(['roam_setting_option']),
+      dialMode: f(['dial_mode']), lanIp: f(['lan_ipaddr']),
+      wlanMac: f(['wlan_mac_address']), localDomain: f(['LocalDomain']),
+      dhcpStatus: f(['dhcp_wan_status','dhcp_status']),
+      nightMode: f(['is_night_mode']), vpnStatus: f(['vpn_conn_status']),
+      newVersion: f(['new_version_state']), upgradeState: f(['current_upgrade_state']),
+      upgradeResult: f(['upgrade_result']), battery: f(['battery_vol_percent','battery_value']),
+      smsUnread: firstNum(d, ['sms_unread_num']),
+      dataLimitSwitch: f(['data_volume_limit_switch']),
+      dataLimitSize: f(['data_volume_limit_size']),
+      realtimeTime: firstNum(d, ['realtime_time']),
+      monthlyTime: firstNum(d, ['monthly_time'])
+    };
+  }
+  /* Local usage history: keep last 30 days {date, monthBytes}. */
+  function mergeUsageHistory(history, dateStr, monthBytes) {
+    var out = (history || []).filter(function (h) { return h && h.date !== dateStr; });
+    if (num(monthBytes) !== null) out.push({ date: dateStr, bytes: num(monthBytes) });
+    out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    return out.slice(-30);
+  }
+  function formatDuration(sec) {
+    var n = num(sec);
+    if (n === null) return null;
+    var d = Math.floor(n / 86400), h = Math.floor(n % 86400 / 3600),
+        m = Math.floor(n % 3600 / 60);
+    if (d) return d + ' দিন ' + h + ' ঘণ্টা';
+    if (h) return h + ' ঘণ্টা ' + m + ' মিনিট';
+    return m + ' মিনিট';
+  }
+
+  /* ---- QR encoder (byte mode, EC level M, versions 1-9) ----
+     Self-contained, generated locally in the app; no external service.
+     Payloads up to 180 bytes (plenty for SSID+password). Mask chosen by
+     simplified penalty scoring. Returns {version,size,modules} where
+     modules[row][col] is true for a dark module, or null if too long. */
+  var QR_M = [ /* [dataCodewords, ecPerBlock, [[blocks,dataPerBlock],...]] */
+    null,
+    [16, 10, [[1, 16]]],
+    [28, 16, [[1, 28]]],
+    [44, 26, [[1, 44]]],
+    [64, 18, [[2, 32]]],
+    [86, 24, [[2, 43]]],
+    [108, 16, [[4, 27]]],
+    [124, 18, [[4, 31]]],
+    [154, 22, [[2, 38], [2, 39]]],
+    [182, 22, [[3, 36], [2, 37]]]
+  ];
+  var QR_ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+    [6, 22, 38], [6, 24, 42], [6, 26, 46]];
+  var QR_REMAINDER = [0, 0, 7, 7, 7, 7, 7, 0, 0, 0];
+  var gfExp = [], gfLog = [];
+  (function () {
+    var x = 1;
+    for (var i = 0; i < 255; i++) {
+      gfExp[i] = x; gfLog[x] = i;
+      x <<= 1; if (x & 0x100) x ^= 0x11d;
+    }
+    for (var j = 255; j < 512; j++) gfExp[j] = gfExp[j - 255];
+  })();
+  function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : gfExp[gfLog[a] + gfLog[b]]; }
+  function rsRemainder(data, ecLen) {
+    var gen = [1];
+    for (var i = 0; i < ecLen; i++) {
+      var next = new Array(gen.length + 1).fill(0);
+      for (var j = 0; j < gen.length; j++) {
+        next[j] ^= gfMul(gen[j], gfExp[i]);
+        next[j + 1] ^= gen[j];
+      }
+      gen = next;
+    }
+    var rem = new Array(ecLen).fill(0);
+    data.forEach(function (b) {
+      var factor = b ^ rem.shift(); rem.push(0);
+      for (var i = 0; i < ecLen; i++) rem[i] ^= gfMul(gen[ecLen - 1 - i] || 0, factor);
+    });
+    return rem;
+  }
+  function utf8Bytes(s) {
+    var bytes = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.codePointAt(i);
+      if (c > 0xFFFF) i++;
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) bytes.push(0xC0 | (c >> 6), 0x80 | (c & 0x3F));
+      else if (c < 0x10000) bytes.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
+      else bytes.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 0x3F), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
+    }
+    return bytes;
+  }
+  function qrDataCodewords(bytes, version) {
+    var dcTotal = QR_M[version][0];
+    var bits = [];
+    function push(val, len) { for (var i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+    push(0x4, 4);                 /* byte mode */
+    push(bytes.length, 8);        /* length (versions 1-9) */
+    bytes.forEach(function (b) { push(b, 8); });
+    var cap = dcTotal * 8;
+    for (var i = 0; i < 4 && bits.length < cap; i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    var pads = [0xEC, 0x11], pi = 0, out = [];
+    for (var j = 0; j < bits.length; j += 8) {
+      var v = 0; for (var k = 0; k < 8; k++) v = (v << 1) | bits[j + k];
+      out.push(v);
+    }
+    while (out.length < dcTotal) out.push(pads[pi++ % 2]);
+    return out;
+  }
+  function qrFinalBits(bytes, version) {
+    var spec = QR_M[version], data = qrDataCodewords(bytes, version);
+    var blocks = [], pos = 0;
+    spec[2].forEach(function (g) {
+      for (var i = 0; i < g[0]; i++) {
+        var block = data.slice(pos, pos + g[1]); pos += g[1];
+        blocks.push({ data: block, ec: rsRemainder(block, spec[1]) });
+      }
+    });
+    var out = [], maxLen = Math.max.apply(null, blocks.map(function (b) { return b.data.length; }));
+    for (var i = 0; i < maxLen; i++)
+      blocks.forEach(function (b) { if (i < b.data.length) out.push(b.data[i]); });
+    for (var j = 0; j < spec[1]; j++)
+      blocks.forEach(function (b) { out.push(b.ec[j]); });
+    var bits = [];
+    out.forEach(function (b) { for (var k = 7; k >= 0; k--) bits.push((b >> k) & 1); });
+    for (var r = 0; r < QR_REMAINDER[version]; r++) bits.push(0);
+    return bits;
+  }
+  function qrMaskBit(mask, r, c) {
+    switch (mask) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2 + (r * c) % 3) === 0;
+      case 6: return (((r * c) % 2 + (r * c) % 3) % 2) === 0;
+      default: return (((r + c) % 2 + (r * c) % 3) % 2) === 0;
+    }
+  }
+  function qrBuildMatrix(version, bits, mask) {
+    var size = 17 + version * 4;
+    var mod = [], fn = [];
+    for (var i = 0; i < size; i++) { mod.push(new Array(size).fill(false)); fn.push(new Array(size).fill(false)); }
+    function set(r, c, v) { if (r >= 0 && r < size && c >= 0 && c < size) { mod[r][c] = !!v; fn[r][c] = true; } }
+    function finder(r0, c0) {
+      for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+        var r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        var dark = (dr >= 0 && dr <= 6 && (dc === 0 || dc === 6)) ||
+                   (dc >= 0 && dc <= 6 && (dr === 0 || dr === 6)) ||
+                   (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4);
+        set(r, c, dark);
+      }
+    }
+    finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+    for (var t = 8; t < size - 8; t++) { set(6, t, t % 2 === 0); set(t, 6, t % 2 === 0); }
+    var centers = QR_ALIGN[version];
+    centers.forEach(function (r) { centers.forEach(function (c) {
+      if ((r === 6 && c === 6) || (r === 6 && c === size - 7) || (r === size - 7 && c === 6)) return;
+      for (var dr = -2; dr <= 2; dr++) for (var dc = -2; dc <= 2; dc++)
+        set(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }); });
+    /* reserve format info areas */
+    for (var f = 0; f < 9; f++) { if (!fn[8][f]) set(8, f, false); if (!fn[f][8]) set(f, 8, false); }
+    for (var f2 = 0; f2 < 8; f2++) { set(8, size - 1 - f2, false); set(size - 1 - f2, 8, false); }
+    set(size - 8, 8, true); /* dark module */
+    if (version >= 7) {
+      var vinfo = version, rem = version;
+      for (var vi = 0; vi < 12; vi++) rem = (rem << 1) ^ (((rem >> 11) & 1) ? 0x1f25 : 0);
+      var vbits = (version << 12) | (rem & 0xFFF);
+      for (var b = 0; b < 18; b++) {
+        var bit = ((vbits >> b) & 1) === 1;
+        set(Math.floor(b / 3), size - 11 + (b % 3), bit);
+        set(size - 11 + (b % 3), Math.floor(b / 3), bit);
+      }
+    }
+    /* place data bits */
+    var idx = 0, upward = true;
+    for (var col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (var step = 0; step < size; step++) {
+        var row = upward ? size - 1 - step : step;
+        for (var dc2 = 0; dc2 < 2; dc2++) {
+          var cc = col - dc2;
+          if (fn[row][cc]) continue;
+          var bit2 = idx < bits.length ? bits[idx++] === 1 : false;
+          if (qrMaskBit(mask, row, cc)) bit2 = !bit2;
+          mod[row][cc] = bit2;
+        }
+      }
+      upward = !upward;
+    }
+    /* format info: EC level M indicator = 00 */
+    var fdata = (0 << 3) | mask, frem = fdata;
+    for (var fi = 0; fi < 10; fi++) frem = (frem << 1) ^ (((frem >> 9) & 1) ? 0x537 : 0);
+    var fbits = ((fdata << 10) | (frem & 0x3FF)) ^ 0x5412;
+    function fbit(i) { return ((fbits >> i) & 1) === 1; }
+    var posA = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    posA.forEach(function (p, i) { mod[p[0]][p[1]] = fbit(14 - i); });
+    for (var s = 0; s < 8; s++) mod[8][size - 1 - s] = fbit(s);
+    for (var s2 = 0; s2 < 7; s2++) mod[size - 7 + s2][8] = fbit(8 + s2);
+    mod[size - 8][8] = true;
+    return mod;
+  }
+  function qrPenalty(mod) {
+    var size = mod.length, score = 0, dark = 0;
+    function runScore(line) {
+      var sc = 0, run = 1;
+      for (var i = 1; i <= line.length; i++) {
+        if (i < line.length && line[i] === line[i - 1]) run++;
+        else { if (run >= 5) sc += 3 + (run - 5); run = 1; }
+      }
+      return sc;
+    }
+    for (var r = 0; r < size; r++) {
+      score += runScore(mod[r]);
+      var colLine = [];
+      for (var c = 0; c < size; c++) {
+        colLine.push(mod[c][r]);
+        if (mod[r][c]) dark++;
+        if (r + 1 < size && c + 1 < size &&
+            mod[r][c] === mod[r + 1][c] && mod[r][c] === mod[r][c + 1] &&
+            mod[r][c] === mod[r + 1][c + 1]) score += 3;
+      }
+      score += runScore(colLine);
+    }
+    var pct = dark * 100 / (size * size);
+    score += Math.floor(Math.abs(pct - 50) / 5) * 10;
+    return score;
+  }
+  function qrMatrix(text) {
+    var bytes = utf8Bytes(String(text));
+    var version = 0;
+    for (var v = 1; v <= 9; v++) {
+      if (4 + 8 + bytes.length * 8 <= QR_M[v][0] * 8) { version = v; break; }
+    }
+    if (!version) return null;
+    var bits = qrFinalBits(bytes, version);
+    var best = null, bestScore = Infinity;
+    for (var mask = 0; mask < 8; mask++) {
+      var mod = qrBuildMatrix(version, bits, mask);
+      var score = qrPenalty(mod);
+      if (score < bestScore) { bestScore = score; best = mod; }
+    }
+    return { version: version, size: best.length, modules: best };
+  }
+
+  /* ---- v1.3: small-batch dashboard fetching ----
+     Real-device evidence (v1.1): two big multi_data batches returned
+     only signalbar/network_type/network_provider/ppp_status; every
+     other field came back empty, although his old app shows them all.
+     The MC801A goform backend has internal limits on how many cmds
+     can be combined (zaage.it write-up), and one unknown/unsupported
+     cmd can poison a whole batch on some firmwares. So: fetch in
+     SMALL related batches (2-5 cmds, like the router web UI groups),
+     and any field that comes back empty in a batch is retried
+     INDIVIDUALLY (read-only, safe). Fields that only work
+     individually are remembered for the session and fetched that way
+     afterwards; fields empty even individually are marked
+     unsupported and re-probed at most once a minute (e.g. Z5g_*
+     fields on a 4G connection) so polling stays light. Slow-changing
+     batches (cell/WAN/monthly/temp/misc) are cached ~15 s. */
+  var ZTE_DASH_BATCHES = [
+    { label: 'status',  cmds: ['signalbar', 'network_type',
+      'network_provider', 'ppp_status', 'wan_connect_status'] },
+    { label: 'signal4g', signal: true, cmds: ['lte_rsrp', 'lte_rsrq', 'lte_snr',
+      'lte_rssi'] },
+    { label: 'signal5g', signal: true, cmds: ['Z5g_rsrp', 'Z5g_rsrq', 'Z5g_SINR',
+      'Z5g_snr'] },
+    { label: 'band', cmds: ['wan_active_band', 'nr5g_action_band',
+      'wan_lte_ca', 'lte_ca_pcell_band', 'lte_ca_scell_band'] },
+    { label: 'speed', cmds: ['realtime_rx_thrpt', 'realtime_tx_thrpt'] },
+    { label: 'session', cmds: ['realtime_rx_bytes', 'realtime_tx_bytes',
+      'realtime_time'] },
+    { label: 'cell', slow: true, cmds: ['lte_pci', 'wan_active_channel',
+      'cell_id', 'nr5g_pci', 'nr5g_action_channel'] },
+    { label: 'wan', slow: true, cmds: ['wan_ipaddr', 'wan_apn', 'loginfo',
+      'static_wan_ipaddr', 'network_provider_fullname'] },
+    { label: 'monthly', slow: true, cmds: ['monthly_rx_bytes',
+      'monthly_tx_bytes', 'monthly_time'] },
+    { label: 'temp', slow: true, cmds: ['pm_sensor_mdm', 'pm_modem_5g',
+      'wifi_chip_temp'] },
+    { label: 'misc', slow: true, cmds: ['wifi_access_sta_num',
+      'bearer_preference', 'wifi_chip1_ssid1_access_sta_num',
+      'wifi_chip2_ssid1_access_sta_num'] }
+  ];
+  function zteFieldFilled(v) {
+    if (v === null || v === undefined) return false;
+    if (Array.isArray(v)) return v.length > 0;
+    return str(v) !== '';
+  }
+  /* Fetch dashboard fields via getFn(cmdString, {single}) ->
+     Promise<{error, data}>. prevState carries session learning +
+     slow-batch cache between polls. now = Date.now(). forceSlow
+     bypasses the slow cache (manual refresh). Returns
+     {data, diag:[key-only lines], state, anyData, lastError}.
+     Diag lines list KEY NAMES only (filled vs empty) — never values,
+     so WAN IP / cell id / tokens can never leak into a screenshot. */
+  async function fetchZteDashboard(getFn, prevState, now, forceSlow, batches) {
+    var state = prevState || {};
+    state.indiv = state.indiv || {};
+    state.unsupported = state.unsupported || {};
+    state.cache = state.cache || {};
+    state.everFilled = state.everFilled || {};
+    var data = {}, diag = [], lastError = '', anyData = false;
+    var firstLoad = !state.everLoaded;
+    var slowDue = forceSlow || firstLoad || !state.lastSlow ||
+                  (now - state.lastSlow >= 15000);
+    var probeDue = firstLoad || !state.lastProbe ||
+                   (now - state.lastProbe >= 60000);
+    var list = batches || ZTE_DASH_BATCHES;
+    for (var bi = 0; bi < list.length; bi++) {
+      var batch = list[bi];
+      if (batch.slow && !slowDue && state.everLoaded) {
+        batch.cmds.forEach(function (k) {
+          if (state.cache[k] !== undefined) data[k] = state.cache[k];
+        });
+        diag.push(batch.label + ': cached');
+        continue;
+      }
+      var batchFields = [], indivFields = [];
+      batch.cmds.forEach(function (k) {
+        if (state.indiv[k]) indivFields.push(k);
+        else if (state.unsupported[k] && !probeDue) { /* skip */ }
+        else batchFields.push(k);
+      });
+      var filled = [], empty = [];
+      if (batchFields.length) {
+        var r = await getFn(batchFields.join(','), { single: false });
+        if (r.error) {
+          lastError = r.error;
+          empty = batchFields.slice();
+          /* Router unreachable: stop fast instead of timing out on
+             every batch + individual fallback. */
+          if ((r.error === 'unreachable' || r.error === 'timeout' ||
+               r.error === 'noapp') && !anyData) {
+            diag.push(batch.label + ': ব্যর্থ (' + r.error + ')');
+            return { data: data, diag: diag, state: state,
+                     anyData: anyData, lastError: lastError };
+          }
+        } else {
+          batchFields.forEach(function (k) {
+            if (zteFieldFilled(r.data[k])) {
+              data[k] = r.data[k]; filled.push(k);
+              state.everFilled[k] = true;
+              delete state.unsupported[k];
+            } else empty.push(k);
+          });
+        }
+      }
+      /* Individual fallback: every field the batch left empty gets one
+         single-cmd try (first load / probe cycle / batch error).
+         Success -> remember as individual-only. Still empty ->
+         unsupported until next probe cycle. */
+      var needIndiv = indivFields.slice();
+      /* v1.5: signal fields that come back empty are retried
+         individually IMMEDIATELY (same poll), and any field that has
+         worked before this session is always retried at once instead
+         of waiting for the 60 s probe cycle. Never-worked fields on
+         other batches keep the light probe cycle. */
+      var retryNow = [], waitProbe = [];
+      empty.forEach(function (k) {
+        if (firstLoad || probeDue || lastError || batch.signal ||
+            state.everFilled[k]) retryNow.push(k);
+        else waitProbe.push(k);
+      });
+      needIndiv = needIndiv.concat(retryNow);
+      empty = waitProbe;
+      for (var ii = 0; ii < needIndiv.length; ii++) {
+        var key = needIndiv[ii];
+        var one = await getFn(key, { single: true });
+        if (!one.error && zteFieldFilled(one.data[key])) {
+          data[key] = one.data[key];
+          filled.push(key + '(একা)');
+          state.indiv[key] = true;
+          state.everFilled[key] = true;
+          delete state.unsupported[key];
+        } else {
+          if (one.error) lastError = one.error;
+          empty.push(key);
+          if (!state.indiv[key] && !state.everFilled[key]) state.unsupported[key] = true;
+        }
+      }
+      batch.cmds.forEach(function (k) {
+        if (data[k] !== undefined) state.cache[k] = data[k];
+      });
+      if (filled.length) anyData = true;
+      diag.push(batch.label + ': ভরা ' +
+        (filled.length ? filled.join(',') : 'নেই') +
+        (empty.length ? ' | খালি ' + empty.join(',') : ''));
+    }
+    if (slowDue) state.lastSlow = now;
+    if (probeDue) state.lastProbe = now;
+    state.everLoaded = true;
+    return { data: data, diag: diag, state: state,
+             anyData: anyData, lastError: lastError };
+  }
+  /* Derive Mbps from session byte counters when realtime_*_thrpt is
+     missing: (bytes delta / seconds) -> Mbps string, else null.
+     Counter reset (reboot/reconnect) -> null, never negative. */
+  function deriveMbps(prevBytes, prevTs, bytes, ts) {
+    var pb = num(prevBytes), b = num(bytes);
+    if (pb === null || b === null || !prevTs || !ts || ts <= prevTs) return null;
+    if (b < pb) return null;
+    return formatMbps((b - pb) * 1000 / (ts - prevTs));
+  }
+
+
+  /* ---- v1.5: never-blank last-good cache + fast speed engine ----
+     Real-device evidence: sometimes a poll returns SINR/RSRP/RSRQ and
+     throughput empty while everything else is fine, so Home showed
+     "Signal জানা নেই / -- Mbps" although seconds earlier it had real
+     values. Rule now: once a field has been received this session it
+     NEVER goes blank again — the last good value stays, with a subtle
+     stale note in the UI only when it is >30 s old. */
+  var LAST_GOOD_FIELDS = ['networkType','operator','signalBar','rsrp',
+    'rsrq','sinr','band','ca','caPcell','caScell','pci','earfcn',
+    'cellId','tempC','wanIp','apn','staNum','monthBytes','monthDown',
+    'monthUp','sessionBytes','downMbps','upMbps'];
+  function applyLastGood(cache, d, now) {
+    cache = cache || {};
+    var out = {}, staleAge = {};
+    Object.keys(d || {}).forEach(function (k) { out[k] = d[k]; });
+    LAST_GOOD_FIELDS.forEach(function (k) {
+      var v = out[k];
+      var empty = (v === null || v === undefined || v === '');
+      if (!empty) {
+        cache[k] = { value: v, ts: now };
+      } else if (cache[k]) {
+        out[k] = cache[k].value;
+        staleAge[k] = now - cache[k].ts;
+      }
+    });
+    return { data: out, cache: cache, staleAge: staleAge };
+  }
+  /* Oldest stale age (ms) among the given fields, 0 if none stale. */
+  function staleAgeFor(staleAge, fields) {
+    var max = 0;
+    (fields || []).forEach(function (k) {
+      if (staleAge && staleAge[k] > max) max = staleAge[k];
+    });
+    return max;
+  }
+
+  /* Speed display: 1 decimal under 10 Mbps, integer at/above. */
+  function formatSpeed(mbps) {
+    var n = num(mbps);
+    if (n === null) return null;
+    if (n < 0) n = 0;
+    return n < 10 ? n.toFixed(1) : String(Math.round(n));
+  }
+  /* One speed sample -> smoothed Mbps. sample:
+     {rxBytes, txBytes, rxThrpt, txThrpt} (thrpt = bytes/sec realtime
+     fields, bytes = session counters; any may be null).
+     Counter-delta over the exact elapsed time is preferred when it is
+     available and fresh (dt 0.3-2.5 s): it reflects what actually
+     moved, so a download starting shows within 1-2 ticks even when
+     realtime_*_thrpt is missing, stale, or stuck at 0. Realtime is
+     the fallback (first sample, counter reset/wraparound, long gap).
+     Light EMA (alpha 0.5) reacts fast without wild jitter; tiny
+     values snap to a true 0.0. State is carried between samples. */
+  function speedSample(prev, sample, now) {
+    prev = prev || {};
+    sample = sample || {};
+    var dt = prev.ts ? (now - prev.ts) / 1000 : null;
+    function counterMbps(prevBytes, bytes) {
+      var pb = num(prevBytes), b = num(bytes);
+      if (pb === null || b === null || dt === null) return null;
+      if (dt < 0.3 || dt > 2.5) return null;
+      if (b < pb) return null; /* reset / wraparound / new session */
+      return (b - pb) * 8 / dt / 1e6;
+    }
+    function reconcile(counter, thrptBps) {
+      var rt = num(thrptBps);
+      var rtMbps = rt === null ? null : rt * 8 / 1e6;
+      if (counter !== null) return { mbps: counter, source: 'counter' };
+      if (rtMbps !== null) return { mbps: rtMbps, source: 'realtime' };
+      return { mbps: null, source: 'none' };
+    }
+    function smooth(prevEma, raw) {
+      if (raw === null) return prevEma === undefined ? null : prevEma;
+      var ema = (prevEma === null || prevEma === undefined)
+        ? raw : prevEma + 0.5 * (raw - prevEma);
+      if (raw === 0 && ema < 0.1) ema = 0;
+      return ema;
+    }
+    var down = reconcile(counterMbps(prev.rxBytes, sample.rxBytes),
+                         sample.rxThrpt);
+    var up = reconcile(counterMbps(prev.txBytes, sample.txBytes),
+                       sample.txThrpt);
+    var downEma = smooth(prev.downEma, down.mbps);
+    var upEma = smooth(prev.upEma, up.mbps);
+    return {
+      downMbps: downEma, upMbps: upEma,
+      downSource: down.source, upSource: up.source,
+      state: {
+        rxBytes: num(sample.rxBytes) !== null ? num(sample.rxBytes) : prev.rxBytes,
+        txBytes: num(sample.txBytes) !== null ? num(sample.txBytes) : prev.txBytes,
+        ts: now, downEma: downEma, upEma: upEma
+      }
+    };
+  }
+  /* 1 s speed poll cadence with failure backoff (never hammer). */
+  function speedPollDelay(failures) {
+    var f = Math.max(0, Math.floor(num(failures) || 0));
+    return Math.min(8000, 1000 * Math.pow(2, f));
+  }
+  function shouldSpeedPoll(opts) {
+    opts = opts || {};
+    return !opts.hidden && !opts.demo && opts.model === 'zte' &&
+      (opts.tab === 'home' || opts.tab === 'signal');
+  }
+  var SPEED_CMDS = 'realtime_rx_thrpt,realtime_tx_thrpt,' +
+    'realtime_rx_bytes,realtime_tx_bytes';
+  function parseSpeedSample(d) {
+    d = d || {};
+    return {
+      rxThrpt: firstNum(d, ['realtime_rx_thrpt', 'realtime_rx_throughput']),
+      txThrpt: firstNum(d, ['realtime_tx_thrpt', 'realtime_tx_throughput']),
+      rxBytes: firstNum(d, ['realtime_rx_bytes', 'total_rx_bytes']),
+      txBytes: firstNum(d, ['realtime_tx_bytes', 'total_tx_bytes'])
+    };
+  }
+
+  /* ---------- GitHub update system (v1.6) ----------
+     The ONLY non-router network traffic: fetching version.json and the
+     update APK (base64 text) from Mojahid's own public GitHub repo.
+     No user data, password or router info is ever sent. */
+  var UPDATE_REPO_PREFIX = 'https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/';
+  var UPDATE_VERSION_URL = UPDATE_REPO_PREFIX + 'main/version.json';
+  function isAllowedUpdateUrl(url) {
+    return typeof url === 'string' && url.indexOf(UPDATE_REPO_PREFIX) === 0 &&
+      url.indexOf('..') < 0 && /^[A-Za-z0-9_\-\.\/]+$/.test(url.slice(UPDATE_REPO_PREFIX.length));
+  }
+  function parseVersionJson(text) {
+    var v; try { v = JSON.parse(text); } catch (e) { return null; }
+    if (!v || typeof v !== 'object') return null;
+    var a = v.android || {}, i = v.ios || {};
+    return {
+      android: {
+        versionName: str(a.versionName), versionCode: num(a.versionCode),
+        apkUrl: isAllowedUpdateUrl(a.apkUrl) ? a.apkUrl : null,
+        notesBn: str(a.notesBn) || ''
+      },
+      ios: {
+        version: str(i.version),
+        scriptUrl: isAllowedUpdateUrl(i.scriptUrl) ? i.scriptUrl : null,
+        notesBn: str(i.notesBn) || ''
+      }
+    };
+  }
+  function androidUpdateAvailable(info, currentCode) {
+    return !!(info && info.android && info.android.apkUrl &&
+      info.android.versionCode !== null &&
+      info.android.versionCode > (currentCode || 0));
+  }
+  function compareVersions(a, b) {
+    var pa = String(a || '').replace(/-ios$/, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    var pb = String(b || '').replace(/-ios$/, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    for (var k = 0; k < Math.max(pa.length, pb.length); k++) {
+      var d = (pa[k] || 0) - (pb[k] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+  function iosUpdateAvailable(info, currentVersion) {
+    return !!(info && info.ios && info.ios.scriptUrl && info.ios.version &&
+      compareVersions(info.ios.version, currentVersion) > 0);
+  }
+  function updateCheckDue(lastCheckMs, nowMs) {
+    return !lastCheckMs || (nowMs - lastCheckMs) >= 24 * 60 * 60 * 1000;
+  }
+
+
+  var api = {
+    num: num, str: str, ztePassword: ztePassword, zteAdToken: zteAdToken,
+    parseJsonTolerant: parseJsonTolerant, bodyClass: bodyClass,
+    zteAjaxHeaders: zteAjaxHeaders, zteFirstContactAttempts: zteFirstContactAttempts,
+    zteLoginPlan: zteLoginPlan, zteVariantLabel: zteVariantLabel,
+    diagAttemptLine: diagAttemptLine,
+    huaweiLoginBody: huaweiLoginBody, lteBandMask: lteBandMask,
+    nrBandMask: nrBandMask, formatBytes: formatBytes, formatMbps: formatMbps,
+    signalQuality: signalQuality, networkLabel: networkLabel,
+    parseZteDashboard: parseZteDashboard, parseZteDevices: parseZteDevices,
+    signalPercent: signalPercent, pushHistory: pushHistory,
+    sparklinePoints: sparklinePoints, dataProgress: dataProgress,
+    wifiQrPayload: wifiQrPayload, wifiQrEscape: wifiQrEscape,
+    decodeSmsContent: decodeSmsContent, formatSmsDate: formatSmsDate,
+    parseZteSms: parseZteSms, qrMatrix: qrMatrix,
+    parseZteWifi: parseZteWifi, stripHtml: stripHtml, parseHuaweiInfo: parseHuaweiInfo,
+    bandLabel: bandLabel, hexOrDec: hexOrDec, caLabel: caLabel,
+    zteFieldFilled: zteFieldFilled, fetchZteDashboard: fetchZteDashboard,
+    deviceStrategies: deviceStrategies, keySummary: keySummary,
+    smsStrategies: smsStrategies, parseSmsCapacity: parseSmsCapacity,
+    encodeSmsBody: encodeSmsBody, smsTimeString: smsTimeString,
+    smsSendParams: smsSendParams, smsDeleteParams: smsDeleteParams,
+    smsMarkReadParams: smsMarkReadParams, parsePhonebook: parsePhonebook,
+    cellLockParams: cellLockParams, parseZteInfo: parseZteInfo,
+    mergeUsageHistory: mergeUsageHistory, formatDuration: formatDuration,
+    deriveMbps: deriveMbps, ZTE_DASH_BATCHES: ZTE_DASH_BATCHES,
+    applyLastGood: applyLastGood, staleAgeFor: staleAgeFor,
+    LAST_GOOD_FIELDS: LAST_GOOD_FIELDS, formatSpeed: formatSpeed,
+    speedSample: speedSample, speedPollDelay: speedPollDelay,
+    shouldSpeedPoll: shouldSpeedPoll, parseSpeedSample: parseSpeedSample,
+    SPEED_CMDS: SPEED_CMDS,
+    UPDATE_VERSION_URL: UPDATE_VERSION_URL,
+    isAllowedUpdateUrl: isAllowedUpdateUrl, parseVersionJson: parseVersionJson,
+    androidUpdateAvailable: androidUpdateAvailable,
+    compareVersions: compareVersions, iosUpdateAvailable: iosUpdateAvailable,
+    updateCheckDue: updateCheckDue
+  };
+  /* module.exports stripped for Scriptable build */
+  root.RCCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* =====================================================================
+   Router Control for iPhone (Scriptable) — Mojahid
+   ZTE MC801A dashboard/control directly from iPhone. No Android bridge,
+   no server: this script talks to the router IP you enter, plus
+   (v1.3) Mojahid's own GitHub repo for update checks only.
+   No password or router info is ever sent to GitHub.
+   Password is typed only inside this script and, only if you choose
+   "মনে রাখুন", stored in the iOS Keychain. It is never logged or sent
+   anywhere else. Huawei DG8245W2: শীঘ্রই আসছে (not faked).
+   Docs: https://scriptable.app/docs/
+   ===================================================================== */
+
+var C = (typeof RCCore !== 'undefined') ? RCCore : null;
+var RC_VERSION = '1.3-ios';
+var SCRIPT_NAME = 'Router Control';
+
+var state = {
+  model: 'zte',
+  ip: '192.168.0.1',
+  username: 'admin',
+  password: '',
+  remember: false,
+  cookies: {},          /* name -> value, session cookie jar */
+  diag: [],
+  dashboard: null,      /* parsed dashboard */
+  dashboardRaw: {},
+  devices: null,
+  sms: null,
+  smsCapacity: null,
+  wifiAps: null,
+  message: '',
+  demo: false,
+  loggedIn: false,
+  dashboardFetchedAt: 0,
+  liveFallback: false
+};
+
+/* Live dashboard state (iOS v1.2). The loop runs only while the
+   dashboard WebView is presented; it never logs in again. */
+var live = {
+  generation: 0, running: false, closed: true, busyAction: false,
+  failures: 0, evalFailures: 0, tick: 0, inFlight: null,
+  prevRx: null, prevTx: null, prevTs: 0,
+  emaDown: null, emaUp: null, histDown: [], histUp: [],
+  intervalMs: 2000, fallbackMs: 8000
+};
+function liveIntervalMs() {
+  var v = (typeof globalThis !== 'undefined' &&
+    globalThis.__RC_LIVE_INTERVAL_MS) || live.intervalMs;
+  return Math.max(20, Math.min(10000, v || 2000));
+}
+function liveFallbackMs() {
+  var v = (typeof globalThis !== 'undefined' &&
+    globalThis.__RC_LIVE_FALLBACK_MS) || live.fallbackMs;
+  return Math.max(50, Math.min(60000, v || 8000));
+}
+function sleepMs(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+/* ---------- Keychain helpers (password only if user opted in) ---------- */
+function kcGet(key) {
+  try { return Keychain.contains(key) ? Keychain.get(key) : ''; }
+  catch (e) { return ''; }
+}
+function kcSet(key, value) {
+  try {
+    if (value) Keychain.set(key, String(value));
+    else if (Keychain.contains(key)) Keychain.remove(key);
+  } catch (e) { /* keychain unavailable: continue without storing */ }
+}
+function diag(label, value) {
+  /* Screenshot-safe diagnostics: labels/status/key-names only.
+     NEVER pass passwords, hashes, tokens, cookie values or SMS content. */
+  state.diag.push({ label: label, value: String(value === null || value === undefined ? '' : value) });
+  if (state.diag.length > 80) state.diag.shift();
+}
+
+/* ---------- HTTP via Scriptable Request (local router only) ---------- */
+function cookieHeader() {
+  var parts = [];
+  Object.keys(state.cookies).forEach(function (name) {
+    if (state.cookies[name]) parts.push(name + '=' + state.cookies[name]);
+  });
+  return parts.join('; ');
+}
+function absorbCookies(response) {
+  var names = [];
+  try {
+    var list = (response && response.cookies) || [];
+    list.forEach(function (ck) {
+      if (ck && ck.name) {
+        if (ck.value) state.cookies[ck.name] = ck.value;
+        else delete state.cookies[ck.name];
+        names.push(ck.name);
+      }
+    });
+  } catch (e) { /* ignore */ }
+  return names;
+}
+function saveCookies() {
+  kcSet('rc_cookies_' + state.model, JSON.stringify(state.cookies));
+}
+function loadCookies() {
+  try {
+    var raw = kcGet('rc_cookies_' + state.model);
+    state.cookies = raw ? JSON.parse(raw) : {};
+    if (!state.cookies || typeof state.cookies !== 'object') state.cookies = {};
+  } catch (e) { state.cookies = {}; }
+}
+
+/* One HTTP request to the router. Returns {status, body, error, meta}
+   in the same shape the Android core diagnostics helpers expect. */
+async function httpReq(method, path, body, headers, opts) {
+  var url = 'http://' + state.ip + path;
+  var req = new Request(url);
+  req.method = method;
+  req.allowInsecureRequest = true; /* router page is plain http on LAN */
+  req.timeoutInterval = (opts && opts.timeout) || 12;
+  var h = {
+    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) ' +
+      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    'Accept-Language': 'en-US,en;q=0.9'
+  };
+  if (headers) Object.keys(headers).forEach(function (k) { h[k] = headers[k]; });
+  var ck = cookieHeader();
+  if (ck) h['Cookie'] = ck;
+  if (body !== null && body !== undefined) {
+    req.body = body;
+    if (!h['Content-Type']) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+  }
+  req.headers = h;
+  try {
+    var text = await req.loadString();
+    var resp = req.response || {};
+    var cookieNames = absorbCookies(resp);
+    var respHeaders = resp.headers || {};
+    var contentType = respHeaders['Content-Type'] || respHeaders['content-type'] || '';
+    return {
+      status: resp.statusCode || 0,
+      body: text || '',
+      error: '',
+      meta: {
+        contentType: contentType,
+        cookieNames: cookieNames,
+        finalUrl: resp.url || url,
+        setCookieCount: cookieNames.length,
+        bodyLen: (text || '').length
+      }
+    };
+  } catch (e) {
+    var msg = String((e && e.message) || e || '');
+    var kind = /timed out|timeout/i.test(msg) ? 'timeout' : 'unreachable';
+    return {
+      status: 0, body: '', error: kind,
+      meta: { contentType: '', cookieNames: [], finalUrl: url, setCookieCount: 0, bodyLen: 0 }
+    };
+  }
+}
+
+function netErrorText(err) {
+  if (err === 'timeout') return 'Router সাড়া দিচ্ছে না (timeout)। iPhone router-এর Wi-Fi-তে আছে কিনা আর IP ঠিক আছে কিনা দেখুন।';
+  return 'Router পাওয়া যাচ্ছে না। iPhone অবশ্যই ওই router-এর Wi-Fi-তে connect থাকতে হবে, IP ঠিক থাকতে হবে, আর প্রথমবার Local Network permission-এ Allow চাপতে হবে।';
+}
+
+/* ---------- ZTE goform helpers (same logic as Android v1.1+) ---------- */
+async function zteGet(cmds, opts) {
+  var path = '/goform/goform_get_cmd_process?isTest=false' +
+    (opts && opts.single ? '' : '&multi_data=1') + '&cmd=' + cmds +
+    '&_=' + Date.now();
+  var r = await httpReq('GET', path, null, C.zteAjaxHeaders(state.ip),
+    opts && opts.timeout ? { timeout: opts.timeout } : null);
+  if (r.error) return { error: r.error, status: r.status, data: {}, raw: r };
+  var parsed = C.parseJsonTolerant(r.body);
+  if (!parsed.ok) return { error: 'badjson', status: r.status, data: {}, raw: r };
+  return { error: '', status: r.status, data: parsed.data, raw: r };
+}
+
+async function zteFirstContact() {
+  var merged = {};
+  var home = await httpReq('GET', '/', null,
+    { 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8' });
+  diag('ZTE home page', C.diagAttemptLine('GET /', home).replace('GET /: ', ''));
+  var attempts = C.zteFirstContactAttempts(Date.now());
+  var lastError = home.error || '';
+  for (var i = 0; i < attempts.length; i++) {
+    var r = await httpReq('GET', attempts[i].path, null, C.zteAjaxHeaders(state.ip));
+    diag('ZTE চেষ্টা ' + (i + 1) + ' (' + attempts[i].label + ')',
+      C.diagAttemptLine(attempts[i].label, r).replace(attempts[i].label + ': ', ''));
+    if (r.error) { lastError = r.error; continue; }
+    var parsed = C.parseJsonTolerant(r.body);
+    if (!parsed.ok) { lastError = 'badjson'; continue; }
+    Object.assign(merged, parsed.data);
+    lastError = '';
+    if (C.str(merged.LD) && C.str(merged.WEB_ATTR_IF_SUPPORT_SHA256)) break;
+    if (C.str(merged.LD) && i >= 2) break;
+  }
+  return { data: merged, error: C.str(merged.LD) ? '' : lastError };
+}
+
+/* Login: identical plan to confirmed Android v1.1. Max 3 POSTs per run. */
+async function zteLogin(password) {
+  var pre = await zteFirstContact();
+  var support = C.str(pre.data.WEB_ATTR_IF_SUPPORT_SHA256);
+  var ld = C.str(pre.data.LD);
+  diag('LD token', ld ? 'পাওয়া গেছে' : 'পাওয়া যায়নি');
+  diag('Login পদ্ধতি (firmware)', support || 'জানা নেই');
+  if (!ld && (pre.error === 'unreachable' || pre.error === 'timeout')) {
+    return { ok: false, error: netErrorText(pre.error) };
+  }
+  var variants = C.zteLoginPlan(support, !!ld);
+  for (var i = 0; i < variants.length; i++) {
+    var encoded = C.ztePassword(password, ld, variants[i], rcSha256Upper, rcBase64);
+    var headers = C.zteAjaxHeaders(state.ip);
+    headers['Origin'] = 'http://' + state.ip;
+    var r = await httpReq('POST', '/goform/goform_set_cmd_process',
+      'isTest=false&goformId=LOGIN&password=' + encodeURIComponent(encoded), headers);
+    var label = 'Login চেষ্টা ' + (i + 1) + ' (' + C.zteVariantLabel(variants[i]) + ')';
+    diag(label, C.diagAttemptLine(label, r).replace(label + ': ', ''));
+    if (r.error) return { ok: false, error: netErrorText(r.error) };
+    var parsed = C.parseJsonTolerant(r.body);
+    var result = parsed.ok ? C.str(parsed.data.result) : '';
+    diag('Login result code', result || '(খালি/JSON না)');
+    if (result === '0') {
+      var check = await zteGet('loginfo,network_type');
+      diag('Login যাচাই', check.error
+        ? ('তথ্য আনা যায়নি (' + check.error + '), তবু login সফল ধরা হলো')
+        : ('loginfo=' + (C.str(check.data.loginfo) || '(খালি)')));
+      state.loggedIn = true;
+      saveCookies();
+      return { ok: true };
+    }
+    if (i + 1 < variants.length && ld) {
+      var again = await zteGet('LD');
+      diag('নতুন LD', C.str(again.data.LD) ? 'পাওয়া গেছে' : 'পাওয়া যায়নি');
+      if (C.str(again.data.LD)) ld = C.str(again.data.LD);
+    }
+  }
+  return {
+    ok: false,
+    error: 'Login হয়নি। Password ভুল হতে পারে, অথবা browser/Android app-এ router-এর ' +
+      'page খোলা থাকলে সেটা বন্ধ করে আবার চেষ্টা করুন (ZTE-তে একসাথে একটাই login থাকে)। ' +
+      'বারবার ভুল password দিলে router কিছুক্ষণের জন্য login বন্ধ করে দিতে পারে।'
+  };
+}
+
+/* Is the saved session cookie still valid? Read-only check. */
+async function zteSessionValid() {
+  if (!Object.keys(state.cookies).length) return false;
+  var r = await zteGet('loginfo,network_type');
+  if (r.error) return false;
+  var loginfo = C.str(r.data.loginfo).toLowerCase();
+  diag('আগের session', loginfo ? ('loginfo=' + loginfo) : 'loginfo খালি');
+  return loginfo === 'ok' || loginfo === '1' || loginfo === 'true';
+}
+
+/* Write command with AD token (same as Android). Caller must confirm first. */
+async function zteSet(params) {
+  var tokenRes = await zteGet('wa_inner_version,cr_version,RD');
+  if (tokenRes.error) return { ok: false, error: netErrorText(tokenRes.error) };
+  var ad = C.zteAdToken(tokenRes.data.wa_inner_version,
+    tokenRes.data.cr_version, tokenRes.data.RD, rcMd5Lower);
+  if (!ad) return { ok: false, error: 'Router থেকে নিরাপত্তা token পাওয়া যায়নি। Refresh করে আবার চেষ্টা করুন।' };
+  var parts = ['isTest=false', 'AD=' + encodeURIComponent(ad)];
+  Object.keys(params).forEach(function (k) {
+    parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+  });
+  var headers = C.zteAjaxHeaders(state.ip);
+  headers['Origin'] = 'http://' + state.ip;
+  var r = await httpReq('POST', '/goform/goform_set_cmd_process', parts.join('&'), headers);
+  if (r.error) return { ok: false, error: netErrorText(r.error) };
+  var parsed = C.parseJsonTolerant(r.body);
+  var result = parsed.ok ? C.str(parsed.data.result) : '';
+  diag('Command ' + params.goformId, 'result=' + (result || '(খালি)'));
+  if (result === '0' || result.toLowerCase() === 'success') return { ok: true };
+  return { ok: false, error: 'Router command নেয়নি (result=' + (result || 'খালি') + ')। Login আবার করে চেষ্টা করুন।' };
+}
+
+/* ---------- Dashboard / devices / SMS / Wi-Fi fetching ---------- */
+async function fetchDashboard() {
+  /* Small batches (2-5 cmds) + individual fallback, exactly as Android
+     v1.3: big multi_data batches returned empty fields on this firmware. */
+  var res = await C.fetchZteDashboard(zteGet, state.dashFetchState || {},
+    Date.now(), true);
+  state.dashFetchState = res.state;
+  (res.diag || []).forEach(function (line) { diag('Dashboard', line); });
+  if (res.lastError && !res.anyData) {
+    return { ok: false, error: netErrorText(res.lastError) };
+  }
+  state.dashboardRaw = res.data;
+  state.dashboard = C.parseZteDashboard(res.data);
+  state.dashboardFetchedAt = Date.now();
+  applySpeedFallback();
+  pushHistory();
+  return { ok: true };
+}
+
+/* If throughput fields are empty, derive Mbps from session byte counters
+   compared with the previous run (stored locally, counters only). */
+function applySpeedFallback() {
+  var d = state.dashboard;
+  if (!d) return;
+  var now = Date.now();
+  var prev = null;
+  try { prev = JSON.parse(kcGet('rc_traffic') || 'null'); } catch (e) { prev = null; }
+  if ((d.downMbps === null || d.upMbps === null) && prev &&
+      d.sessionDown !== null && d.sessionUp !== null &&
+      prev.rx !== null && prev.tx !== null && now > prev.ts) {
+    var secs = (now - prev.ts) / 1000;
+    if (secs >= 2 && secs <= 3600 && d.sessionDown >= prev.rx && d.sessionUp >= prev.tx) {
+      if (d.downMbps === null) d.downMbps = ((d.sessionDown - prev.rx) * 8 / secs / 1e6).toFixed(1);
+      if (d.upMbps === null) d.upMbps = ((d.sessionUp - prev.tx) * 8 / secs / 1e6).toFixed(1);
+    }
+  }
+  if (d.sessionDown !== null || d.sessionUp !== null) {
+    kcSet('rc_traffic', JSON.stringify({ rx: d.sessionDown, tx: d.sessionUp, ts: now }));
+  }
+}
+
+function pushHistory() {
+  var d = state.dashboard;
+  if (!d) return;
+  var hist = [];
+  try { hist = JSON.parse(kcGet('rc_history') || '[]'); } catch (e) { hist = []; }
+  if (!Array.isArray(hist)) hist = [];
+  hist.push({ ts: Date.now(), down: d.downMbps, up: d.upMbps, rsrp: d.rsrp });
+  while (hist.length > 24) hist.shift();
+  kcSet('rc_history', JSON.stringify(hist));
+  state.history = hist;
+}
+function loadHistory() {
+  try {
+    var hist = JSON.parse(kcGet('rc_history') || '[]');
+    state.history = Array.isArray(hist) ? hist : [];
+  } catch (e) { state.history = []; }
+}
+
+
+/* ---------- LIVE dashboard updates (iOS v1.2) ----------
+   Scriptable docs: WebView.evaluateJavaScript(js) evaluates in the
+   web view and present() resolves when dismissed, so a native async
+   loop can push DOM updates while the dashboard is on screen without
+   reloading the page or logging in again. If evaluateJavaScript
+   fails repeatedly on a real device, we fall back to re-loading the
+   dashboard HTML every ~8 s (with a Bengali note) instead of going
+   silently stale. */
+function emaSpeed(prev, raw) {
+  if (raw === null || raw === undefined || isNaN(raw)) return prev;
+  if (prev === null || prev === undefined || isNaN(prev)) return raw;
+  /* Light smoothing: reacts within one 2 s tick, ignores jitter. */
+  return prev + 0.45 * (raw - prev);
+}
+/* Reconcile router realtime throughput (bytes/s) with the exact
+   session-counter delta. Counter delta is the true average over the
+   tick, so a download shows up even if realtime_*_thrpt is stale/0;
+   a stale zero from either source never hides real traffic. */
+function reconcileSpeed(thrptBytesPerSec, prevBytes, prevTs, bytes, ts) {
+  var realtime = null, counter = null;
+  if (thrptBytesPerSec !== null && thrptBytesPerSec !== undefined &&
+      !isNaN(thrptBytesPerSec)) {
+    realtime = Math.max(0, thrptBytesPerSec * 8 / 1e6);
+  }
+  if (prevBytes !== null && prevBytes !== undefined &&
+      bytes !== null && bytes !== undefined && prevTs && ts > prevTs) {
+    var secs = (ts - prevTs) / 1000;
+    if (secs >= 0.4 && secs <= 30 && bytes >= prevBytes) {
+      counter = (bytes - prevBytes) * 8 / secs / 1e6;
+    }
+  }
+  if (realtime === null) return counter;
+  if (counter === null) return realtime;
+  if (realtime === 0 && counter > 0.05) return counter;
+  if (counter === 0 && realtime > 0.2) return realtime;
+  return 0.65 * counter + 0.35 * realtime;
+}
+function fmtMbps(v) {
+  if (v === null || v === undefined || isNaN(v)) return null;
+  return (Math.round(v * 10) / 10).toFixed(1);
+}
+function clockText(ts) {
+  var d = new Date(ts || Date.now());
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' +
+    two(d.getSeconds());
+}
+function seedLiveFromDashboard() {
+  var d = state.dashboard || {};
+  live.prevRx = (d.sessionDown === undefined ? null : d.sessionDown);
+  live.prevTx = (d.sessionUp === undefined ? null : d.sessionUp);
+  live.prevTs = state.dashboardFetchedAt || Date.now();
+  live.emaDown = d.downMbps === null || d.downMbps === undefined
+    ? null : parseFloat(d.downMbps);
+  live.emaUp = d.upMbps === null || d.upMbps === undefined
+    ? null : parseFloat(d.upMbps);
+  if (isNaN(live.emaDown)) live.emaDown = null;
+  if (isNaN(live.emaUp)) live.emaUp = null;
+  var hist = state.history || [];
+  live.histDown = hist.map(function (x) { return parseFloat(x.down); })
+    .filter(function (v) { return !isNaN(v); }).slice(-29);
+  live.histUp = hist.map(function (x) { return parseFloat(x.up); })
+    .filter(function (v) { return !isNaN(v); }).slice(-29);
+  live.failures = 0;
+  live.evalFailures = 0;
+  live.tick = 0;
+}
+/* One live tick: tiny sequential batches only (speed every tick,
+   signal every tick, status/band/temp every 3rd, monthly every 15th).
+   Merges into state.dashboard keeping last-good values — a field that
+   comes back empty never blanks what is already on screen. */
+/* Live fetch honouring what the dashboard fetch learned about this
+   firmware: fields that only answer individually (e.g. lte_rsrp on
+   Mojahid's MC801A) are asked alone, unsupported fields are skipped,
+   and a field empty in a batch gets one individual try before being
+   marked unsupported — same rules as fetchZteDashboard. */
+async function liveGet(cmds) {
+  var st = state.dashFetchState ||
+    (state.dashFetchState = { indiv: {}, unsupported: {}, cache: {} });
+  st.indiv = st.indiv || {};
+  st.unsupported = st.unsupported || {};
+  var data = {}, batchFields = [], indivFields = [];
+  cmds.forEach(function (k) {
+    if (st.indiv[k]) indivFields.push(k);
+    else if (st.unsupported[k]) { /* skip: known empty on this firmware */ }
+    else batchFields.push(k);
+  });
+  if (batchFields.length) {
+    var r = await zteGet(batchFields.join(','), { timeout: 4 });
+    if (r.error) return { error: r.error, data: data };
+    batchFields.forEach(function (k) {
+      if (C.str(r.data[k]) !== '') data[k] = r.data[k];
+      else indivFields.push(k);
+    });
+  }
+  for (var i = 0; i < indivFields.length; i++) {
+    var key = indivFields[i];
+    var one = await zteGet(key, { single: true, timeout: 4 });
+    if (!one.error && C.str(one.data[key]) !== '') {
+      data[key] = one.data[key];
+      st.indiv[key] = true;
+      delete st.unsupported[key];
+    } else if (!st.indiv[key]) {
+      st.unsupported[key] = true;
+    }
+  }
+  return { error: '', data: data };
+}
+async function fetchLiveTick() {
+  var now = Date.now();
+  var speed = await liveGet(['realtime_rx_thrpt', 'realtime_tx_thrpt',
+    'realtime_rx_bytes', 'realtime_tx_bytes']);
+  if (speed.error) return { ok: false, error: speed.error };
+  var merged = {};
+  Object.assign(merged, speed.data);
+  var sig = await liveGet(['lte_rsrp', 'lte_rsrq', 'lte_snr',
+    'Z5g_rsrp', 'Z5g_SINR']);
+  if (!sig.error) Object.assign(merged, sig.data);
+  live.tick++;
+  if (live.tick % 3 === 1) {
+    var st = await liveGet(['wan_active_band', 'pm_sensor_mdm',
+      'ppp_status', 'network_type', 'network_provider']);
+    if (!st.error) Object.assign(merged, st.data);
+  }
+  if (live.tick % 15 === 0) {
+    var mo = await liveGet(['monthly_rx_bytes', 'monthly_tx_bytes']);
+    if (!mo.error) Object.assign(merged, mo.data);
+  }
+  var anyFilled = Object.keys(merged).some(function (k) {
+    return C.str(merged[k]) !== '';
+  });
+  if (!anyFilled) return { ok: false, error: 'empty' };
+  var fresh = C.parseZteDashboard(merged);
+  var d = state.dashboard || (state.dashboard = {});
+  /* Speed first, using counters before prev is advanced. */
+  var rawDown = reconcileSpeed(
+    C.num(merged.realtime_rx_thrpt), live.prevRx, live.prevTs,
+    fresh.sessionDown, now);
+  var rawUp = reconcileSpeed(
+    C.num(merged.realtime_tx_thrpt), live.prevTx, live.prevTs,
+    fresh.sessionUp, now);
+  if (fresh.sessionDown !== null && fresh.sessionDown !== undefined) {
+    live.prevRx = fresh.sessionDown;
+  }
+  if (fresh.sessionUp !== null && fresh.sessionUp !== undefined) {
+    live.prevTx = fresh.sessionUp;
+  }
+  live.prevTs = now;
+  live.emaDown = emaSpeed(live.emaDown, rawDown);
+  live.emaUp = emaSpeed(live.emaUp, rawUp);
+  if (live.emaDown !== null) {
+    live.histDown.push(live.emaDown);
+    while (live.histDown.length > 30) live.histDown.shift();
+  }
+  if (live.emaUp !== null) {
+    live.histUp.push(live.emaUp);
+    while (live.histUp.length > 30) live.histUp.shift();
+  }
+  /* Last-good merge: only overwrite with real values. */
+  ['operator', 'networkType', 'signalBar', 'rsrp', 'rsrq', 'sinr',
+   'band', 'tempC', 'sessionDown', 'sessionUp', 'monthDown', 'monthUp'
+  ].forEach(function (k) {
+    if (fresh[k] !== null && fresh[k] !== undefined && fresh[k] !== '') {
+      d[k] = fresh[k];
+    }
+  });
+  if (merged.ppp_status !== undefined && C.str(merged.ppp_status) !== '') {
+    d.online = fresh.online;
+    d.dataOn = fresh.dataOn;
+  }
+  if (d.sessionDown !== null && d.sessionDown !== undefined &&
+      d.sessionUp !== null && d.sessionUp !== undefined) {
+    d.sessionBytes = d.sessionDown + d.sessionUp;
+  }
+  if (d.monthDown !== null && d.monthDown !== undefined &&
+      d.monthUp !== null && d.monthUp !== undefined) {
+    d.monthBytes = d.monthDown + d.monthUp;
+  }
+  if (live.emaDown !== null) d.downMbps = fmtMbps(live.emaDown);
+  if (live.emaUp !== null) d.upMbps = fmtMbps(live.emaUp);
+  state.dashboardFetchedAt = now;
+  return { ok: true, payload: livePayload(now) };
+}
+function livePayload(now) {
+  var d = state.dashboard || {};
+  var pct = C.signalPercent(d.rsrp);
+  var quality = C.signalQuality(d.rsrp);
+  var circumference = 2 * Math.PI * 44;
+  return {
+    down: d.downMbps === null || d.downMbps === undefined
+      ? null : String(d.downMbps),
+    up: d.upMbps === null || d.upMbps === undefined
+      ? null : String(d.upMbps),
+    downPoints: C.sparklinePoints(live.histDown, 100, 34, 3),
+    upPoints: C.sparklinePoints(live.histUp, 100, 34, 3),
+    pct: pct === null ? null : pct + '%',
+    ringDash: (pct === null ? 0 : circumference * pct / 100).toFixed(1) +
+      ' ' + circumference.toFixed(1),
+    operator: d.operator || null,
+    netLine: [d.networkType, d.online ? '🟢 Online' : '🔴 Offline',
+      quality.label].filter(Boolean).join(' • '),
+    sinr: d.sinr === null || d.sinr === undefined ? null : 'SINR ' + d.sinr + ' dB',
+    rsrp: d.rsrp === null || d.rsrp === undefined ? null : 'RSRP ' + d.rsrp + ' dBm',
+    rsrq: d.rsrq === null || d.rsrq === undefined ? null : 'RSRQ ' + d.rsrq + ' dB',
+    band: d.band || null,
+    temp: d.tempC === null || d.tempC === undefined ? null : '🌡 ' + d.tempC + '°C',
+    month: d.monthBytes === null || d.monthBytes === undefined
+      ? null : C.formatBytes(d.monthBytes),
+    session: d.sessionBytes === null || d.sessionBytes === undefined
+      ? null : 'এবারের session: ' + C.formatBytes(d.sessionBytes) +
+        (d.staNum !== null && d.staNum !== undefined
+          ? ' • Wi-Fi device: ' + d.staNum + 'টি' : ''),
+    dataPct: d.monthBytes
+      ? Math.min(100, Math.round(d.monthBytes / (100 * 1073741824) * 100))
+      : null,
+    liveText: '● Live',
+    liveTime: 'শেষ update: ' + clockText(now)
+  };
+}
+function stopLive() {
+  live.generation++;
+  live.running = false;
+}
+async function runLiveLoop(wv, generation, reloadHtml) {
+  if (live.running) return;
+  live.running = true;
+  seedLiveFromDashboard();
+  diag('Live update', 'চালু (প্রতি ~২ সেকেন্ড)');
+  var first = true;
+  while (!live.closed && generation === live.generation) {
+    await sleepMs(first ? Math.min(700, liveIntervalMs()) : liveIntervalMs());
+    first = false;
+    if (live.closed || generation !== live.generation) break;
+    if (live.busyAction || state.demo || !state.loggedIn) continue;
+    var tickPromise = fetchLiveTick();
+    live.inFlight = tickPromise;
+    var res;
+    try { res = await tickPromise; }
+    catch (e) { res = { ok: false, error: 'unreachable' }; }
+    if (live.inFlight === tickPromise) live.inFlight = null;
+    if (live.closed || generation !== live.generation) break;
+    if (!res.ok) {
+      live.failures++;
+      diag('Live update ব্যর্থ', live.failures + 'বার (' + res.error + ')');
+      if (live.failures >= 5) {
+        try {
+          await wv.evaluateJavaScript(
+            'window.__rcLive&&window.__rcLive(' + JSON.stringify({
+              liveText: '● Live বন্ধ',
+              liveTime: 'Router সাড়া দিচ্ছে না। Wi-Fi দেখে Refresh চাপুন।'
+            }) + ');');
+        } catch (e) { /* page may be gone */ }
+        break;
+      }
+      await sleepMs(liveIntervalMs() * Math.min(live.failures + 1, 5));
+      continue;
+    }
+    live.failures = 0;
+    try {
+      var applied = await wv.evaluateJavaScript(
+        'window.__rcLive?window.__rcLive(' +
+        JSON.stringify(res.payload) + '):false;');
+      if (applied === false) throw new Error('live-dom-missing');
+      live.evalFailures = 0;
+    } catch (e) {
+      live.evalFailures++;
+      diag('Live DOM update ব্যর্থ', live.evalFailures + 'বার');
+      if (live.evalFailures >= 2) {
+        /* Fallback: evaluateJavaScript-while-presented does not work
+           on this device — reload the dashboard HTML periodically
+           instead, with a visible Bengali note. Still no re-login. */
+        state.liveFallback = true;
+        diag('Live update', 'fallback: page reload প্রতি ~৮ সেকেন্ড');
+        while (!live.closed && generation === live.generation &&
+               !live.busyAction) {
+          await sleepMs(liveFallbackMs());
+          if (live.closed || generation !== live.generation ||
+              live.busyAction) break;
+          var again = await fetchLiveTick();
+          if (again.ok && reloadHtml) await reloadHtml(dashboardHtml());
+        }
+        break;
+      }
+    }
+  }
+  if (generation === live.generation) live.running = false;
+  diag('Live update', 'বন্ধ');
+}
+
+async function fetchDevices() {
+  var strategies = C.deviceStrategies();
+  for (var i = 0; i < strategies.length; i++) {
+    var s = strategies[i];
+    var r = await zteGet(s.cmds, { single: s.single });
+    if (r.error) {
+      diag('Devices ' + s.label, 'ব্যর্থ (' + r.error + ')');
+      if (r.error === 'unreachable' || r.error === 'timeout') break;
+      continue;
+    }
+    var devices = C.parseZteDevices(r.data);
+    diag('Devices ' + s.label, devices.length + 'টি; key: ' + C.keySummary(r.data));
+    if (devices.length) { state.devices = devices; return { ok: true }; }
+  }
+  /* Fallback: per-AP station counts so the page can at least show how
+     many devices are connected, even if the list endpoint is empty. */
+  var wifi = await fetchWifi();
+  var total = null;
+  if (wifi.ok && state.wifiAps && state.wifiAps.length) {
+    total = 0;
+    state.wifiAps.forEach(function (ap) {
+      if (ap.stations !== null && ap.stations !== undefined) total += ap.stations;
+    });
+  }
+  state.devices = [];
+  state.deviceCountFallback = total;
+  return { ok: true };
+}
+
+async function fetchSms() {
+  var cap = await zteGet('sms_capacity_info', { single: true });
+  if (!cap.error) {
+    state.smsCapacity = C.parseSmsCapacity(cap.data);
+    diag('SMS capacity', C.keySummary(cap.data));
+  }
+  var unread = await zteGet('sms_unread_num,sms_dev_unread_num,sms_sim_unread_num');
+  if (!unread.error) {
+    if (!state.smsCapacity) state.smsCapacity = {};
+    state.smsCapacity.unread = C.parseSmsCapacity(unread.data).unread;
+  }
+  var strategies = C.smsStrategies();
+  for (var i = 0; i < strategies.length; i++) {
+    var path = strategies[i].path + '&_=' + Date.now();
+    var r = await httpReq('GET', path, null, C.zteAjaxHeaders(state.ip));
+    if (r.error) {
+      diag('SMS ' + strategies[i].label, 'ব্যর্থ (' + r.error + ')');
+      if (r.error === 'unreachable' || r.error === 'timeout') break;
+      continue;
+    }
+    var parsed = C.parseJsonTolerant(r.body);
+    if (!parsed.ok) { diag('SMS ' + strategies[i].label, 'JSON না'); continue; }
+    var messages = C.parseZteSms(parsed.data) || [];
+    diag('SMS ' + strategies[i].label,
+      messages.length + 'টি; key: ' + C.keySummary(parsed.data));
+    if (messages.length) { state.sms = messages; return { ok: true }; }
+  }
+  state.sms = [];
+  return { ok: true };
+}
+
+async function fetchWifi() {
+  var path = '/goform/goform_get_cmd_process?isTest=false&cmd=queryAccessPointInfo&_=' + Date.now();
+  var r = await httpReq('GET', path, null, C.zteAjaxHeaders(state.ip));
+  if (!r.error) {
+    var parsed = C.parseJsonTolerant(r.body);
+    if (parsed.ok) {
+      var aps = C.parseZteWifi(parsed.data);
+      diag('Wi-Fi queryAccessPointInfo', aps.length + 'টি AP; key: ' + C.keySummary(parsed.data));
+      if (aps.length) { state.wifiAps = aps; return { ok: true }; }
+    } else {
+      diag('Wi-Fi queryAccessPointInfo', 'JSON না');
+    }
+  } else {
+    diag('Wi-Fi queryAccessPointInfo', 'ব্যর্থ (' + r.error + ')');
+  }
+  var merged = {};
+  var batches = [
+    'wifi_chip1_ssid1_ssid,wifi_chip1_ssid1_auth_mode,wifi_chip1_ssid1_switch_onoff,wifi_chip1_ssid1_access_sta_num',
+    'wifi_chip2_ssid1_ssid,wifi_chip2_ssid1_auth_mode,wifi_chip2_ssid1_switch_onoff,wifi_chip2_ssid1_access_sta_num'
+  ];
+  for (var i = 0; i < batches.length; i++) {
+    var b = await zteGet(batches[i]);
+    if (!b.error) Object.assign(merged, b.data);
+  }
+  state.wifiAps = C.parseZteWifi(merged);
+  diag('Wi-Fi fallback', state.wifiAps.length + 'টি AP');
+  return { ok: true };
+}
+
+/* ---------- HTML rendering (WebView) ---------- */
+function esc(v) {
+  return String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function actionUrl(action, extra) {
+  var url = 'scriptable:///run?scriptName=' + encodeURIComponent(SCRIPT_NAME) +
+    '&action=' + encodeURIComponent(action);
+  if (extra) {
+    Object.keys(extra).forEach(function (k) {
+      url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(extra[k]);
+    });
+  }
+  return url;
+}
+function val(v, suffix) {
+  if (v === null || v === undefined || v === '') return 'পাওয়া যায়নি';
+  return esc(v) + (suffix || '');
+}
+function numVal(v, suffix) {
+  if (v === null || v === undefined || isNaN(v)) return 'পাওয়া যায়নি';
+  return esc(v) + (suffix || '');
+}
+
+/* iPhone layout: Scriptable presents the WebView full-screen UNDER the
+   iOS status bar / Dynamic Island, with its own floating X (top-left) and
+   share (top-right) buttons overlaid roughly 55–113pt from the top
+   (seen on Mojahid's real iPhone photo, 2026-12-14). .topspacer reserves
+   that whole zone on every page so title/Refresh/pills start below the
+   chrome buttons and never overlap them. */
+var RC_CSS =
+  '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}' +
+  'html,body{overflow-x:hidden;max-width:100%}' +
+  'body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;' +
+  '-webkit-text-size-adjust:100%;background:#0b1020;color:#eef2ff;' +
+  'padding:0 calc(14px + env(safe-area-inset-right,0px)) ' +
+  'calc(96px + env(safe-area-inset-bottom,0px)) ' +
+  'calc(14px + env(safe-area-inset-left,0px))}' +
+  '.topspacer{height:max(118px,calc(env(safe-area-inset-top,0px) + 66px))}' +
+  'a{color:inherit;text-decoration:none}' +
+  '.head{display:flex;justify-content:space-between;align-items:center;' +
+  'gap:10px;margin:0 0 12px}.head>div{min-width:0}' +
+  '.head h1{font-size:21px;margin:0;white-space:nowrap}' +
+  '.head .sub{color:#9fb0d8;font-size:12px;margin-top:2px;line-height:1.4}' +
+  '.refresh{flex:0 0 auto;display:inline-flex;align-items:center;' +
+  'justify-content:center;min-height:44px;background:#1b2547;' +
+  'border:1px solid #2c3a6b;border-radius:999px;' +
+  'padding:10px 15px;font-size:14px;font-weight:700}' +
+  '.pills{display:flex;gap:8px;margin-bottom:12px}' +
+  '.pill{flex:1 1 0;min-width:0;display:flex;align-items:center;' +
+  'justify-content:center;min-height:44px;text-align:center;' +
+  'white-space:nowrap;padding:10px 6px;border-radius:999px;' +
+  'background:#141c38;border:1px solid #26325e;color:#aebadd;font-size:13px;font-weight:700}' +
+  '.pill.sel{background:linear-gradient(90deg,#0ea5a4,#22c55e);color:#04150f;border-color:transparent}' +
+  '.livebar{display:flex;align-items:center;gap:8px;margin:0 0 12px;' +
+  'font-size:13px;font-weight:700;color:#5eead4}' +
+  '.livebar .lt{color:#9fb0d8;font-weight:600;font-size:12px}' +
+  '.msg{background:#123524;border:1px solid #1f7a4d;color:#b7f4d2;border-radius:14px;' +
+  'padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.5}' +
+  '.msg.err{background:#3a1620;border-color:#8a2b3d;color:#ffc9d2}' +
+  '.signal{background:linear-gradient(135deg,#064e4a,#0a7a68 55%,#0ea5a4);' +
+  'border-radius:22px;padding:15px;display:flex;gap:12px;align-items:center;' +
+  'box-shadow:0 10px 30px rgba(14,165,164,.25)}' +
+  '.ring{position:relative;width:104px;height:104px;flex:0 0 104px}' +
+  '.ring svg{transform:rotate(-90deg);width:100%;height:100%;display:block}' +
+  '.ring .pct{position:absolute;inset:0;display:flex;flex-direction:column;' +
+  'align-items:center;justify-content:center;font-weight:800}' +
+  '.ring .pct b{font-size:26px;line-height:1}.ring .pct span{font-size:11px;opacity:.85}' +
+  '.siginfo{flex:1;min-width:0}.siginfo .op{font-size:18px;font-weight:800}' +
+  '.siginfo .net{font-size:13px;opacity:.9;margin:2px 0 8px}' +
+  '.chips{display:flex;flex-wrap:wrap;gap:6px}' +
+  '.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);' +
+  'border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700}' +
+  '.grid{display:flex;gap:10px;margin-top:12px}.card{flex:1;background:#121a33;' +
+  'border:1px solid #22305c;border-radius:18px;padding:13px;min-width:0}' +
+  '.card .label{color:#93a5d4;font-size:12px;font-weight:700}' +
+  '.card .big{font-size:24px;font-weight:800;margin:3px 0}' +
+  '.card .unit{font-size:12px;color:#93a5d4;font-weight:700}' +
+  '.spark{width:100%;height:34px;margin-top:6px}' +
+  '.section{margin-top:16px}.section h2{font-size:16px;margin:0 0 9px}' +
+  '.actions{display:flex;gap:8px}' +
+  '.qa{flex:1 1 0;min-width:0;min-height:68px;display:flex;' +
+  'flex-direction:column;align-items:center;justify-content:center;' +
+  'text-align:center;background:#121a33;' +
+  'border:1px solid #22305c;border-radius:16px;padding:10px 3px;font-size:12px;font-weight:700;line-height:1.35}' +
+  '.qa .ic{display:block;font-size:21px;margin-bottom:5px}' +
+  '.qa.danger{border-color:#6b2436}.qa.on{border-color:#1f7a4d;background:#0f2c1e}' +
+  '.rows{background:#121a33;border:1px solid #22305c;border-radius:18px;overflow:hidden}' +
+  '.row{display:flex;justify-content:space-between;gap:12px;padding:11px 13px;' +
+  'border-bottom:1px solid #1c2850;font-size:14px}.row:last-child{border-bottom:0}' +
+  '.row .k{color:#93a5d4}.row .v{font-weight:700;text-align:right;word-break:break-all}' +
+  '.bar{height:10px;background:#1b2547;border-radius:999px;overflow:hidden;margin-top:8px}' +
+  '.bar i{display:block;height:100%;background:linear-gradient(90deg,#0ea5a4,#22c55e)}' +
+  '.item{background:#121a33;border:1px solid #22305c;border-radius:16px;' +
+  'padding:12px 13px;margin-bottom:9px;min-height:44px}' +
+  '.item .t{font-weight:800;font-size:15px}.item .s{color:#93a5d4;font-size:12px;margin-top:3px;line-height:1.5}' +
+  '.item .body{font-size:14px;line-height:1.6;margin-top:7px;white-space:pre-wrap;word-break:break-word}' +
+  '.empty{text-align:center;color:#93a5d4;padding:28px 16px;line-height:1.7;font-size:14px}' +
+  '.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;' +
+  'background:rgba(10,15,32,.96);border-top:1px solid #22305c;' +
+  'padding:6px calc(6px + env(safe-area-inset-right,0px)) ' +
+  'calc(6px + env(safe-area-inset-bottom,0px)) ' +
+  'calc(6px + env(safe-area-inset-left,0px))}' +
+  '.tab{flex:1 1 0;min-width:0;min-height:48px;display:flex;' +
+  'flex-direction:column;align-items:center;justify-content:center;' +
+  'text-align:center;color:#8fa1cf;font-size:11px;font-weight:700;padding:5px 0}' +
+  '.tab .ic{display:block;font-size:19px;margin-bottom:2px}' +
+  '.tab.sel{color:#2dd4bf}' +
+  '.qrbox{background:#fff;border-radius:18px;padding:14px;max-width:280px;margin:12px auto}' +
+  '.qrbox svg{width:100%;height:auto;display:block}' +
+  '.center{text-align:center}.muted{color:#93a5d4;font-size:13px;line-height:1.6}' +
+  '.warn{background:#33270d;border:1px solid #8a6d1f;color:#ffe1a1;border-radius:14px;' +
+  'padding:10px 12px;font-size:13px;line-height:1.6;margin:10px 0}' +
+  '.diag{font-size:12px;line-height:1.7;word-break:break-word}' +
+  '.foot{text-align:center;color:#5f6f9d;font-size:11px;margin-top:18px;line-height:1.6}' +
+  '@media (max-width:380px){.head h1{font-size:19px}' +
+  '.refresh{padding:10px 12px;font-size:13px}.pill{font-size:12px}' +
+  '.signal{padding:13px;gap:10px}' +
+  '.ring{width:88px;height:88px;flex-basis:88px}' +
+  '.ring .pct b{font-size:22px}.chip{font-size:11px;padding:4px 7px}' +
+  '.card .big{font-size:21px}.qa{font-size:11px}}';
+
+function pageShell(title, activeTab, content) {
+  var tabs = [
+    ['home', '⌂', 'Home'], ['signal', '📶', 'Signal'],
+    ['devices', '▦', 'Devices'], ['sms', '✉', 'SMS'], ['more', '•••', 'More']
+  ];
+  var tabHtml = tabs.map(function (t) {
+    return '<a class="tab' + (t[0] === activeTab ? ' sel' : '') + '" href="' +
+      actionUrl(t[0]) + '"><span class="ic">' + t[1] + '</span>' + t[2] + '</a>';
+  }).join('');
+  return '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
+    '<title>' + esc(title) + '</title><style>' + RC_CSS + '</style></head><body>' +
+    '<div class="topspacer" aria-hidden="true"></div>' +
+    content +
+    '<div class="foot">Router Control iOS v' + RC_VERSION + ' • তৈরি: Mujahid<br>' +
+    'Password শুধু এই iPhone-এ থাকে, কোথাও পাঠানো হয় না।</div>' +
+    '<nav class="tabs">' + tabHtml + '</nav></body></html>';
+}
+
+function headerHtml(subtitle) {
+  return '<div class="head"><div><h1>Router Control</h1>' +
+    '<div class="sub">' + esc(subtitle) + '</div></div>' +
+    '<a class="refresh" href="' + actionUrl('refresh') + '">↻ Refresh</a></div>' +
+    '<div class="pills">' +
+    '<a class="pill' + (state.model === 'zte' ? ' sel' : '') + '" href="' +
+      actionUrl('switch', { model: 'zte' }) + '">ZTE MC801A</a>' +
+    '<a class="pill' + (state.model === 'huawei' ? ' sel' : '') + '" href="' +
+      actionUrl('switch', { model: 'huawei' }) + '">Huawei DG8245W2</a></div>' +
+    (state.message ? '<div class="msg' + (state.messageError ? ' err' : '') + '">' +
+      esc(state.message) + '</div>' : '') +
+    (state.demo ? '<div class="warn"><b>Demo mode:</b> এগুলো নমুনা তথ্য, আসল router-এর না। ' +
+      'আসল তথ্যের জন্য <a href="' + actionUrl('settings') +
+      '"><b>এখানে চাপ দিয়ে login করুন</b></a>।</div>' : '');
+}
+
+function sparklineSvg(values, color, id) {
+  var nums = (values || []).filter(function (v) {
+    return v !== null && v !== undefined && !isNaN(parseFloat(v));
+  }).map(function (v) { return parseFloat(v); });
+  var points = nums.length >= 2 ? C.sparklinePoints(nums, 100, 34, 3)
+    : '0,28 100,28';
+  return '<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none">' +
+    '<polyline' + (id ? ' id="' + id + '"' : '') + ' points="' + points +
+    '" fill="none" stroke="' + color +
+    '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+}
+/* Page-side live updater: native loop calls window.__rcLive(payload)
+   via evaluateJavaScript. Only text/attributes change — no reload,
+   scroll position and taps are preserved. Returns false if the
+   dashboard DOM is not present (so native side can fall back). */
+var RC_LIVE_JS =
+  '<script>window.__rcLive=function(p){' +
+  'function set(id,v){if(v===null||v===undefined)return true;' +
+  'var e=document.getElementById(id);if(!e)return false;' +
+  'e.textContent=v;return true;}' +
+  'var ok=true;' +
+  'ok=set("rc-down",p.down)&&ok;ok=set("rc-up",p.up)&&ok;' +
+  'ok=set("rc-pct",p.pct)&&ok;ok=set("rc-op",p.operator)&&ok;' +
+  'ok=set("rc-net",p.netLine)&&ok;' +
+  'ok=set("rc-sinr",p.sinr)&&ok;ok=set("rc-rsrp",p.rsrp)&&ok;' +
+  'ok=set("rc-rsrq",p.rsrq)&&ok;ok=set("rc-band",p.band)&&ok;' +
+  'ok=set("rc-temp",p.temp)&&ok;ok=set("rc-month",p.month)&&ok;' +
+  'ok=set("rc-session",p.session)&&ok;' +
+  'ok=set("rc-livetext",p.liveText)&&ok;' +
+  'ok=set("rc-livetime",p.liveTime)&&ok;' +
+  'var r=document.getElementById("rc-ring");' +
+  'if(r&&p.ringDash)r.setAttribute("stroke-dasharray",p.ringDash);' +
+  'var sd=document.getElementById("rc-spark-down");' +
+  'if(sd&&p.downPoints)sd.setAttribute("points",p.downPoints);' +
+  'var su=document.getElementById("rc-spark-up");' +
+  'if(su&&p.upPoints)su.setAttribute("points",p.upPoints);' +
+  'var bar=document.getElementById("rc-databar");' +
+  'if(bar&&p.dataPct!==null&&p.dataPct!==undefined)' +
+  'bar.style.width=p.dataPct+"%";' +
+  'return ok;};</' + 'script>';
+
+function dashboardHtml() {
+  var d = state.dashboard || {};
+  var pct = C.signalPercent(d.rsrp);
+  var quality = C.signalQuality(d.rsrp);
+  var circumference = 2 * Math.PI * 44;
+  var filled = pct === null ? 0 : circumference * pct / 100;
+  var hist = state.history || [];
+  var monthText = d.monthBytes !== null && d.monthBytes !== undefined
+    ? C.formatBytes(d.monthBytes) : null;
+  var sessionText = d.sessionBytes !== null && d.sessionBytes !== undefined
+    ? C.formatBytes(d.sessionBytes) : null;
+  var dataPct = 0;
+  if (d.monthBytes) {
+    /* Visual scale only (no limit set on iOS v1): 100 GB full bar. */
+    dataPct = Math.min(100, Math.round(d.monthBytes / (100 * 1073741824) * 100));
+  }
+  var html = headerHtml(state.demo ? 'Demo • ZTE MC801A' :
+    'ZTE MC801A • ' + state.ip);
+  if (!state.demo) {
+    html += '<div class="livebar" data-rc-live="1">' +
+      '<span id="rc-livetext">● Live</span>' +
+      '<span class="lt" id="rc-livetime">প্রতি ~২ সেকেন্ডে speed/signal ' +
+      'নিজে নিজে update হবে</span></div>' +
+      (state.liveFallback
+        ? '<div class="warn">এই iPhone-এ সরাসরি live update হচ্ছে না, ' +
+          'তাই প্রতি ~৮ সেকেন্ডে page-টা নতুন করে আসবে। ' +
+          'Refresh চাপলেও সঙ্গে সঙ্গে update হবে।</div>'
+        : '');
+  }
+  html += '<div class="signal"><div class="ring">' +
+    '<svg width="104" height="104" viewBox="0 0 104 104">' +
+    '<circle cx="52" cy="52" r="44" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/>' +
+    '<circle id="rc-ring" cx="52" cy="52" r="44" fill="none" stroke="#a7f3d0" stroke-width="9" ' +
+    'stroke-linecap="round" stroke-dasharray="' + filled.toFixed(1) + ' ' +
+    circumference.toFixed(1) + '"/></svg>' +
+    '<div class="pct"><b id="rc-pct">' + (pct === null ? '—' : pct + '%') + '</b>' +
+    '<span>Signal</span></div></div>' +
+    '<div class="siginfo"><div class="op" id="rc-op">' + val(d.operator) + '</div>' +
+    '<div class="net" id="rc-net">' + val(d.networkType) + ' • ' +
+    (d.online ? '🟢 Online' : '🔴 Offline') + ' • ' + esc(quality.label) + '</div>' +
+    '<div class="chips">' +
+    '<span class="chip" id="rc-sinr">SINR ' + numVal(d.sinr, ' dB') + '</span>' +
+    '<span class="chip" id="rc-rsrp">RSRP ' + numVal(d.rsrp, ' dBm') + '</span>' +
+    '<span class="chip" id="rc-rsrq">RSRQ ' + numVal(d.rsrq, ' dB') + '</span>' +
+    '<span class="chip" id="rc-band">' + val(d.band) + '</span>' +
+    '<span class="chip" id="rc-temp">' +
+    (d.tempC !== null && d.tempC !== undefined
+      ? '🌡 ' + esc(d.tempC) + '°C' : '🌡 —') + '</span>' +
+    '</div></div></div>';
+
+  html += '<div class="grid">' +
+    '<div class="card"><div class="label">⬇ Download</div>' +
+    '<div class="big"><span id="rc-down">' +
+    (d.downMbps === null || d.downMbps === undefined
+      ? '—' : esc(d.downMbps)) + '</span> <span class="unit">Mbps</span></div>' +
+    sparklineSvg(hist.map(function (x) { return x.down; }), '#2dd4bf',
+      'rc-spark-down') + '</div>' +
+    '<div class="card"><div class="label">⬆ Upload</div>' +
+    '<div class="big"><span id="rc-up">' +
+    (d.upMbps === null || d.upMbps === undefined
+      ? '—' : esc(d.upMbps)) + '</span> <span class="unit">Mbps</span></div>' +
+    sparklineSvg(hist.map(function (x) { return x.up; }), '#f59e0b',
+      'rc-spark-up') + '</div></div>';
+
+  html += '<div class="section"><h2>Quick actions</h2><div class="actions">' +
+    '<a class="qa' + (d.dataOn ? ' on' : '') + '" href="' +
+      actionUrl(d.dataOn ? 'data-off' : 'data-on') +
+      '"><span class="ic">📶</span>Mobile data<br>' +
+      (d.dataOn ? 'চালু আছে' : 'বন্ধ আছে') + '</a>' +
+    '<a class="qa danger" href="' + actionUrl('reboot') +
+      '"><span class="ic">↻</span>Reboot</a>' +
+    '<a class="qa" href="' + actionUrl('wifi') +
+      '"><span class="ic">▦</span>Wi-Fi QR</a>' +
+    '<a class="qa" href="' + actionUrl('preset') +
+      '"><span class="ic">⚙</span>Preset</a>' +
+    '</div></div>';
+
+  html += '<div class="section"><h2>Data ব্যবহার</h2><div class="card">' +
+    '<div class="label">এই মাসে মোট</div>' +
+    '<div class="big" id="rc-month">' + (monthText ? esc(monthText) : 'পাওয়া যায়নি') + '</div>' +
+    '<div class="bar"><i id="rc-databar" style="width:' + dataPct + '%"></i></div>' +
+    '<div class="muted" id="rc-session" style="margin-top:8px">এবারের session: ' +
+    (sessionText ? esc(sessionText) : 'পাওয়া যায়নি') +
+    (d.staNum !== null && d.staNum !== undefined
+      ? ' • Wi-Fi device: ' + esc(d.staNum) + 'টি' : '') + '</div>' +
+    '</div></div>';
+
+  html += '<div class="section"><h2>Router তথ্য</h2><div class="rows">' +
+    rowHtml('Operator', val(d.operator)) +
+    rowHtml('Network', val(d.networkType)) +
+    rowHtml('Band', val(d.band)) +
+    rowHtml('Carrier Aggregation', val(d.ca)) +
+    rowHtml('APN', val(d.apn)) +
+    rowHtml('WAN IP', val(d.wanIp)) +
+    rowHtml('তাপমাত্রা', d.tempC === null || d.tempC === undefined
+      ? 'পাওয়া যায়নি' : esc(d.tempC) + '°C') +
+    '</div></div>';
+  return pageShell('Router Control', 'home', html + RC_LIVE_JS);
+}
+
+function rowHtml(k, vHtml) {
+  return '<div class="row"><span class="k">' + esc(k) +
+    '</span><span class="v">' + vHtml + '</span></div>';
+}
+
+function signalHtml() {
+  var d = state.dashboard || {};
+  var pct = C.signalPercent(d.rsrp);
+  var quality = C.signalQuality(d.rsrp);
+  var html = headerHtml('Signal বিস্তারিত • ZTE MC801A');
+  html += '<div class="rows">' +
+    rowHtml('Signal quality', (pct === null ? 'পাওয়া যায়নি' : pct + '%') +
+      ' (' + esc(quality.label) + ')') +
+    rowHtml('RSRP', numVal(d.rsrp, ' dBm')) +
+    rowHtml('RSRQ', numVal(d.rsrq, ' dB')) +
+    rowHtml('SINR', numVal(d.sinr, ' dB')) +
+    rowHtml('Signal bar', d.signalBar === null || d.signalBar === undefined
+      ? 'পাওয়া যায়নি' : esc(d.signalBar) + ' / 5') +
+    rowHtml('Network', val(d.networkType)) +
+    rowHtml('Band', val(d.band)) +
+    rowHtml('CA', val(d.ca)) +
+    rowHtml('CA PCell / SCell', val(d.caPcell) + ' / ' + val(d.caScell)) +
+    rowHtml('PCI', val(d.pci)) +
+    rowHtml('EARFCN / Channel', val(d.earfcn)) +
+    rowHtml('Cell ID', val(d.cellId)) +
+    rowHtml('Network mode (bearer)', val(d.bearer)) +
+    rowHtml('তাপমাত্রা', d.tempC === null || d.tempC === undefined
+      ? 'পাওয়া যায়নি' : esc(d.tempC) + '°C') +
+    '</div>' +
+    '<p class="muted">RSRP -80 dBm-এর কাছাকাছি হলে খুব ভালো, -110 বা তার কম হলে দুর্বল। ' +
+    'Router জানালার কাছে/উঁচু জায়গায় রাখলে signal ভালো হতে পারে।</p>';
+  return pageShell('Signal', 'signal', html);
+}
+
+function devicesHtml() {
+  var html = headerHtml('Connected devices • ZTE MC801A');
+  var devices = state.devices || [];
+  if (!devices.length) {
+    html += '<div class="empty">কোনো device-এর তালিকা পাওয়া যায়নি।' +
+      (state.deviceCountFallback !== null &&
+       state.deviceCountFallback !== undefined
+        ? '<br>তবে router বলছে এখন <b>' + esc(state.deviceCountFallback) +
+          'টি</b> device Wi-Fi-তে connect আছে।'
+        : '') +
+      '<br><br>Refresh চাপ দিয়ে আবার দেখুন। তালিকা না এলে More → সমস্যার তথ্য ' +
+      'screenshot পাঠালে কারণ বোঝা যাবে।</div>';
+  } else {
+    html += '<p class="muted">মোট ' + devices.length + 'টি device</p>';
+    devices.forEach(function (dev, i) {
+      html += '<div class="item"><div class="t">' +
+        esc(dev.name || ('Device ' + (i + 1))) + '</div><div class="s">' +
+        (dev.ip ? 'IP: ' + esc(dev.ip) + '<br>' : '') +
+        (dev.mac ? 'MAC: ' + esc(dev.mac) + '<br>' : '') +
+        (dev.type ? 'ধরন: ' + esc(dev.type) + '<br>' : '') +
+        (dev.connectSec !== null && dev.connectSec !== undefined
+          ? 'Connect আছে: ' + esc(C.formatDuration(dev.connectSec) || dev.connectSec)
+          : '') +
+        '</div></div>';
+    });
+  }
+  return pageShell('Devices', 'devices', html);
+}
+
+function smsHtml() {
+  var html = headerHtml('SMS • ZTE MC801A');
+  var cap = state.smsCapacity || {};
+  var capParts = [];
+  if (cap.unread !== null && cap.unread !== undefined) capParts.push('না-পড়া: ' + cap.unread + 'টি');
+  if (cap.nvTotal !== null && cap.nvTotal !== undefined) capParts.push('Router-এ মোট: ' + cap.nvTotal + 'টি');
+  if (cap.simTotal !== null && cap.simTotal !== undefined) capParts.push('SIM-এ মোট: ' + cap.simTotal + 'টি');
+  if (capParts.length) html += '<p class="muted">' + esc(capParts.join(' • ')) + '</p>';
+  var messages = state.sms || [];
+  if (!messages.length) {
+    html += '<div class="empty">এই router-এ SMS পাওয়া যায়নি।<br><br>' +
+      'Router-এর নিজের page-এ SMS দেখা গেলে Refresh চাপুন। তবু না এলে ' +
+      'More → সমস্যার তথ্য screenshot পাঠান (তাতে SMS-এর লেখা/নম্বর থাকে না)।</div>';
+  } else {
+    messages.forEach(function (m) {
+      html += '<div class="item"><div class="t">' +
+        esc(m.number || 'অজানা নম্বর') +
+        (m.unread ? ' • 🔵 নতুন' : '') + (m.sent ? ' • পাঠানো' : '') +
+        '</div><div class="s">' + esc(m.date || '') + '</div>' +
+        '<div class="body">' + esc(m.text || '') + '</div></div>';
+    });
+  }
+  html += '<p class="muted">iPhone version-এ SMS শুধু পড়া যায়। SMS পাঠানো/মুছা Android app-এ আছে।</p>';
+  return pageShell('SMS', 'sms', html);
+}
+
+function qrSvg(payload) {
+  var qr = C.qrMatrix(payload);
+  if (!qr) return null;
+  var quiet = 2, total = qr.size + quiet * 2, rects = '';
+  for (var r = 0; r < qr.size; r++) {
+    var runStart = -1;
+    for (var c = 0; c <= qr.size; c++) {
+      var dark = c < qr.size && qr.modules[r][c];
+      if (dark && runStart < 0) runStart = c;
+      if (!dark && runStart >= 0) {
+        rects += '<rect x="' + (runStart + quiet) + '" y="' + (r + quiet) +
+          '" width="' + (c - runStart) + '" height="1"/>';
+        runStart = -1;
+      }
+    }
+  }
+  return '<div class="qrbox"><svg viewBox="0 0 ' + total + ' ' + total +
+    '" role="img" aria-label="Wi-Fi QR code"><rect width="' + total +
+    '" height="' + total + '" fill="#fff"/><g fill="#000">' + rects +
+    '</g></svg></div>';
+}
+
+function wifiHtml() {
+  var html = headerHtml('Wi-Fi তথ্য ও QR • ZTE MC801A');
+  var aps = state.wifiAps || [];
+  if (!aps.length) {
+    html += '<div class="empty">Wi-Fi তথ্য পাওয়া যায়নি।<br><br>' +
+      'নিচের বোতামে নিজে Wi-Fi নাম ও password লিখে QR বানাতে পারবেন।</div>';
+  } else {
+    aps.forEach(function (ap) {
+      html += '<div class="item"><div class="t">' + esc(ap.ssid) + '</div>' +
+        '<div class="s">' + esc(ap.band || '') + ' • ' +
+        (ap.on ? '🟢 চালু' : '🔴 বন্ধ') +
+        (ap.auth ? ' • ' + esc(ap.auth) : '') +
+        (ap.channel ? ' • Channel ' + esc(ap.channel) : '') +
+        (ap.stations !== null && ap.stations !== undefined
+          ? ' • Device: ' + esc(ap.stations) + 'টি' : '') +
+        (ap.hidden ? ' • লুকানো (hidden)' : '') +
+        (ap.guest ? ' • Guest' : '') + '</div></div>';
+    });
+    var first = aps.filter(function (ap) { return ap.wifiPassword; })[0] || aps[0];
+    if (first && first.wifiPassword) {
+      var svg = qrSvg(C.wifiQrPayload(first.ssid, first.wifiPassword, first.auth || 'WPA'));
+      if (svg) {
+        html += '<div class="section"><h2>Wi-Fi QR — ' + esc(first.ssid) + '</h2>' +
+          svg + '<p class="muted center">Camera দিয়ে scan করলেই Wi-Fi-তে connect হওয়া যাবে।</p>' +
+          '<div class="warn"><b>সাবধান:</b> QR-এর ভিতরে Wi-Fi password থাকে। ' +
+          'যাকে বিশ্বাস করেন শুধু তাকেই দেখান।</div></div>';
+      }
+    } else {
+      html += '<p class="muted">Router Wi-Fi password দেয়নি, তাই QR বানাতে ' +
+        'নিচে নিজে password লিখুন।</p>';
+    }
+  }
+  html += '<div class="actions" style="margin-top:12px">' +
+    '<a class="qa" href="' + actionUrl('qr-prompt') +
+    '"><span class="ic">✎</span>নিজে লিখে QR বানান</a></div>';
+  return pageShell('Wi-Fi', 'more', html);
+}
+
+function qrResultHtml(ssid, password) {
+  var html = headerHtml('Wi-Fi QR');
+  var svg = qrSvg(C.wifiQrPayload(ssid, password, 'WPA'));
+  if (!svg) {
+    html += '<div class="empty">নাম/password অনেক লম্বা, QR বানানো গেল না।</div>';
+  } else {
+    html += '<div class="section"><h2 class="center">' + esc(ssid) + '</h2>' + svg +
+      '<p class="muted center">Camera দিয়ে scan করলেই Wi-Fi-তে connect হওয়া যাবে।</p>' +
+      '<div class="warn"><b>সাবধান:</b> QR-এর ভিতরে Wi-Fi password থাকে। ' +
+      'যাকে বিশ্বাস করেন শুধু তাকেই দেখান।</div></div>';
+  }
+  return pageShell('Wi-Fi QR', 'more', html);
+}
+
+var PRESETS = [
+  { kind: 'auto', title: 'Auto (সব band)', desc: 'সবচেয়ে নিরাপদ। সমস্যা হলে এটাই ফেরত আনার উপায়।' },
+  { kind: '5gfirst', title: '5G আগে (Auto)', desc: '5G পেলে 5G, না পেলে 4G।' },
+  { kind: '4gonly', title: 'শুধু 4G', desc: '5G বন্ধ থাকবে, শুধু LTE চলবে।' },
+  { kind: '5gonly', title: 'শুধু 5G', desc: '5G signal না থাকলে internet বন্ধ হয়ে যাবে।' },
+  { kind: 'b3', title: 'Band 3 lock', desc: 'শুধু LTE Band 3। Robi-তে অনেক জায়গায় ভালো।' },
+  { kind: 'b13', title: 'Band 1 + 3 lock', desc: 'LTE Band 1 আর 3।' },
+  { kind: 'b378', title: 'Band 3 + 7 + 28 lock', desc: 'LTE Band 3, 7 আর 28।' },
+  { kind: 'n78', title: 'n78 lock (5G)', desc: 'শুধু 5G n78 band।' }
+];
+
+function presetHtml() {
+  var html = headerHtml('Preset / Band • ZTE MC801A');
+  html += '<div class="warn"><b>সাবধান:</b> Band lock করলে ওই band-এ signal না থাকলে ' +
+    'internet বন্ধ হয়ে যেতে পারে। তখন <b>Auto (সব band)</b> preset চাপলেই আগের মতো হয়ে যাবে। ' +
+    'প্রতিবার confirm চাওয়া হবে, নিজে নিজে কিছু হবে না।</div>';
+  PRESETS.forEach(function (p) {
+    html += '<a class="item" style="display:block" href="' +
+      actionUrl('preset-apply', { kind: p.kind }) + '">' +
+      '<div class="t">' + esc(p.title) + '</div>' +
+      '<div class="s">' + esc(p.desc) + '</div></a>';
+  });
+  return pageShell('Preset', 'more', html);
+}
+
+function moreHtml() {
+  var html = headerHtml('আরো • ZTE MC801A');
+  var items = [
+    ['wifi', '▦', 'Wi-Fi তথ্য ও QR', 'Wi-Fi নাম, channel, QR code'],
+    ['preset', '⚙', 'Preset / Band lock', 'Auto, 4G only, Band 3 lock ইত্যাদি'],
+    ['signal', '📶', 'Signal বিস্তারিত', 'RSRP, SINR, PCI, Cell ID'],
+    ['diag', '🩺', 'সমস্যার তথ্য', 'সমস্যা হলে এই page-এর screenshot পাঠান। Password/SMS থাকে না।'],
+    ['settings', '🔑', 'আবার login / IP বদলান', 'Router IP বা password বদলাতে'],
+    ['logout', '⏻', 'Logout (password মুছুন)', 'iPhone থেকে মনে-রাখা password ও session মুছে যাবে'],
+    ['demo', '▶', 'Demo দেখুন', 'আসল router ছাড়া design দেখুন']
+  ];
+  items.forEach(function (it) {
+    html += '<a class="item" style="display:block" href="' + actionUrl(it[0]) + '">' +
+      '<div class="t">' + it[1] + ' ' + esc(it[2]) + '</div>' +
+      '<div class="s">' + esc(it[3]) + '</div></a>';
+  });
+  html += '<p class="muted">Huawei DG8245W2 iPhone version-এ শীঘ্রই আসছে। ' +
+    'এখন Huawei-র জন্য Android app ব্যবহার করুন।</p>';
+  return pageShell('More', 'more', html);
+}
+
+function huaweiHtml() {
+  var html = headerHtml('Huawei DG8245W2');
+  html += '<div class="empty" style="font-size:16px"><b>Huawei শীঘ্রই আসছে</b><br><br>' +
+    'iPhone version-এ এখন শুধু ZTE MC801A চলছে। Huawei DG8245W2-এর login ' +
+    'iPhone থেকে এখনো যাচাই করা যায়নি, তাই ভুল/আটকে যাওয়ার ঝুঁকি না নিয়ে ' +
+    'এটা এখন বন্ধ রাখা হয়েছে।<br><br>' +
+    'Huawei-র জন্য Android app ব্যবহার করুন।<br><br>' +
+    '<a href="' + actionUrl('switch', { model: 'zte' }) +
+    '"><b>ZTE MC801A-তে ফিরে যান</b></a></div>';
+  return pageShell('Huawei', 'home', html);
+}
+
+function diagHtml() {
+  var html = headerHtml('সমস্যার তথ্য');
+  html += '<p class="muted">সমস্যা হলে এই page-এর screenshot পাঠান। এখানে password, ' +
+    'SMS-এর লেখা/নম্বর বা গোপন token নেই — শুধু কোন তথ্য এসেছে/আসেনি তা আছে।</p>' +
+    '<div class="rows diag">';
+  if (!state.diag.length) {
+    html += '<div class="row"><span class="k">তথ্য</span><span class="v">এখনো কিছু নেই</span></div>';
+  }
+  state.diag.forEach(function (d) {
+    html += '<div class="row"><span class="k">' + esc(d.label) +
+      '</span><span class="v">' + esc(d.value) + '</span></div>';
+  });
+  html += '</div>';
+  return pageShell('সমস্যার তথ্য', 'more', html);
+}
+
+function errorHtml(message) {
+  var html = headerHtml('সমস্যা হয়েছে');
+  html += '<div class="msg err">' + esc(message) + '</div>' +
+    '<div class="actions">' +
+    '<a class="qa" href="' + actionUrl('refresh') + '"><span class="ic">↻</span>আবার চেষ্টা</a>' +
+    '<a class="qa" href="' + actionUrl('settings') + '"><span class="ic">🔑</span>Login তথ্য বদলান</a>' +
+    '<a class="qa" href="' + actionUrl('diag') + '"><span class="ic">🩺</span>সমস্যার তথ্য</a>' +
+    '<a class="qa" href="' + actionUrl('demo') + '"><span class="ic">▶</span>Demo</a>' +
+    '</div>' +
+    '<p class="muted">মনে রাখুন: iPhone-কে router-এর Wi-Fi-তে থাকতে হবে। ' +
+    'প্রথমবার <b>Local Network</b> permission চাইলে <b>Allow</b> চাপুন। ' +
+    'ভুলে Don\'t Allow চেপে থাকলে: iPhone Settings → Privacy &amp; Security → ' +
+    'Local Network → Scriptable চালু করুন।</p>';
+  return pageShell('সমস্যা', 'home', html);
+}
+
+/* ---------- Alerts (native iOS) ---------- */
+async function showAlert(title, message, actions) {
+  var alert = new Alert();
+  alert.title = title;
+  alert.message = message;
+  (actions || ['ঠিক আছে']).forEach(function (a) { alert.addAction(a); });
+  alert.addCancelAction('বন্ধ করুন');
+  return await alert.presentAlert();
+}
+async function confirmAlert(title, message, okLabel) {
+  var alert = new Alert();
+  alert.title = title;
+  alert.message = message;
+  alert.addDestructiveAction(okLabel || 'হ্যাঁ, করুন');
+  alert.addCancelAction('না, থাক');
+  var idx = await alert.presentAlert();
+  return idx === 0;
+}
+
+/* Login prompt. Returns {ip, password, remember} | {demo:true} | null */
+async function promptLogin() {
+  var alert = new Alert();
+  alert.title = 'ZTE MC801A Login';
+  alert.message =
+    'iPhone router-এর Wi-Fi-তে আছে তো?\n' +
+    'প্রথমবার Local Network permission চাইলে Allow চাপুন।\n' +
+    'Browser/Android app-এ router page খোলা থাকলে বন্ধ করুন ' +
+    '(একসাথে একটাই login থাকে)।\n' +
+    'Password শুধু এই iPhone-এই থাকবে।';
+  alert.addTextField('Router IP', state.ip || '192.168.0.1');
+  alert.addSecureTextField('Router password', '');
+  alert.addAction('Login (password মনে রাখুন)');
+  alert.addAction('Login (মনে রাখবেন না)');
+  alert.addAction('Demo দেখুন');
+  alert.addCancelAction('বন্ধ করুন');
+  var idx = await alert.presentAlert();
+  if (idx === 2) return { demo: true };
+  if (idx !== 0 && idx !== 1) return null;
+  var ip = String(alert.textFieldValue(0) || '').trim();
+  var password = String(alert.textFieldValue(1) || '');
+  return { ip: ip, password: password, remember: idx === 0 };
+}
+
+function demoData() {
+  state.demo = true;
+  state.dashboard = {
+    networkType: '4G LTE', operator: 'Robi', signalBar: 4,
+    rsrp: -88, rsrq: -11, sinr: 14, band: 'LTE BAND 3', ca: 'CA চালু',
+    caPcell: '3', caScell: '1', pci: '245', earfcn: '1650', cellId: '1234567',
+    tempC: 37, wanIp: '10.20.30.40', online: true, dataOn: true,
+    downMbps: '18.4', upMbps: '6.2',
+    sessionBytes: 734003200, sessionDown: 629145600, sessionUp: 104857600,
+    monthBytes: 18253611008, monthDown: 16106127360, monthUp: 2147483648,
+    apn: 'internet', bearer: 'WL_AND_5G', staNum: 5
+  };
+  state.history = [
+    { down: 4, up: 1 }, { down: 9, up: 3 }, { down: 14, up: 5 },
+    { down: 11, up: 4 }, { down: 18.4, up: 6.2 }
+  ];
+  state.devices = [
+    { name: 'Mojahid-iPhone', ip: '192.168.0.101', mac: 'AA:BB:CC:DD:EE:01', type: '5 GHz', connectSec: 7200 },
+    { name: 'Android-Phone', ip: '192.168.0.102', mac: 'AA:BB:CC:DD:EE:02', type: '2.4 GHz', connectSec: 3600 }
+  ];
+  state.sms = [
+    { number: 'Robi', text: 'Demo SMS: আপনার প্যাকেজের মেয়াদ শেষ হতে চলেছে।', date: '14/12/2026 10:30', unread: true, sent: false }
+  ];
+  state.smsCapacity = { unread: 1, nvTotal: 12, simTotal: 3 };
+  state.wifiAps = [
+    { ssid: 'Mojahid WiFi', band: '5 GHz', on: true, auth: 'WPA2PSK', channel: '36', stations: 3, wifiPassword: 'demo1234' },
+    { ssid: 'Mojahid WiFi-2.4G', band: '2.4 GHz', on: true, auth: 'WPA2PSK', channel: '6', stations: 2, wifiPassword: 'demo1234' }
+  ];
+}
+
+/* Ensure we have credentials + a valid session. Returns true/false.
+   silent=true: use Keychain only, never prompt (widget mode). */
+async function ensureLogin(forcePrompt, silent) {
+  state.model = 'zte';
+  state.ip = kcGet('rc_ip_zte') || state.ip || '192.168.0.1';
+  loadCookies();
+  var savedPw = kcGet('rc_pw_zte');
+  if (!forcePrompt && savedPw) {
+    state.password = savedPw;
+    state.remember = true;
+    if (await zteSessionValid()) { state.loggedIn = true; return true; }
+    diag('Session', 'আগের session শেষ, নতুন login হচ্ছে');
+    var res = await zteLogin(savedPw);
+    if (res.ok) return true;
+    state.message = res.error;
+    state.messageError = true;
+    return false;
+  }
+  if (!forcePrompt && await zteSessionValid()) {
+    state.loggedIn = true;
+    return true;
+  }
+  if (silent) return false;
+  var input = await promptLogin();
+  if (!input) return false;
+  if (input.demo) { demoData(); return true; }
+  if (!/^[0-9a-zA-Z.\-]+$/.test(input.ip || '')) {
+    state.message = 'Router IP ঠিকমতো লিখুন, যেমন 192.168.0.1';
+    state.messageError = true;
+    return false;
+  }
+  if (!input.password) {
+    state.message = 'Password দিন।';
+    state.messageError = true;
+    return false;
+  }
+  state.ip = input.ip;
+  state.password = input.password;
+  state.remember = input.remember;
+  state.cookies = {};
+  diag('Router', 'ZTE MC801A');
+  diag('IP', state.ip);
+  diag('App version', RC_VERSION);
+  var loginRes = await zteLogin(input.password);
+  if (!loginRes.ok) {
+    state.message = loginRes.error;
+    state.messageError = true;
+    return false;
+  }
+  kcSet('rc_ip_zte', state.ip);
+  kcSet('rc_model', 'zte');
+  if (input.remember) kcSet('rc_pw_zte', input.password);
+  else kcSet('rc_pw_zte', '');
+  state.message = input.remember
+    ? 'Login হয়েছে। Password iPhone-এর Keychain-এ মনে রাখা হয়েছে।'
+    : 'Login হয়েছে। Password মনে রাখা হয়নি।';
+  state.messageError = false;
+  return true;
+}
+
+async function applyPreset(kind) {
+  var preset = null;
+  PRESETS.forEach(function (p) { if (p.kind === kind) preset = p; });
+  if (!preset) return { ok: false, error: 'Preset পাওয়া যায়নি।' };
+  var ok = await confirmAlert(preset.title + '?',
+    preset.desc + '\n\nভুল band lock হলে internet বন্ধ হতে পারে। ' +
+    'তখন Preset থেকে Auto (সব band) চাপলেই ঠিক হয়ে যাবে।\n\nনিশ্চিত তো?',
+    'হ্যাঁ, চালু করুন');
+  if (!ok) return { ok: false, cancelled: true };
+  var steps = [];
+  if (kind === 'auto') {
+    steps.push({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: 'WL_AND_5G' });
+    steps.push({ goformId: 'BAND_SELECT', is_gw_band: '0', gw_band_mask: '0',
+      is_lte_band: '1', lte_band_mask: C.lteBandMask([1, 2, 3, 4, 5, 7, 8, 12, 13, 17, 18, 19, 20, 25, 26, 28, 32, 34, 38, 39, 40, 41, 42, 43, 46, 48, 66]) });
+    steps.push({ goformId: 'WAN_PERFORM_NR5G_BAND_LOCK',
+      nr5g_band_mask: C.nrBandMask([1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 50, 51, 66, 70, 77, 78, 79]) });
+  } else if (kind === '5gfirst') {
+    steps.push({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: 'WL_AND_5G' });
+  } else if (kind === '4gonly') {
+    steps.push({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: 'Only_LTE' });
+  } else if (kind === '5gonly') {
+    steps.push({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: 'Only_5G' });
+  } else if (kind === 'b3') {
+    steps.push({ goformId: 'BAND_SELECT', is_gw_band: '0', gw_band_mask: '0',
+      is_lte_band: '1', lte_band_mask: C.lteBandMask([3]) });
+  } else if (kind === 'b13') {
+    steps.push({ goformId: 'BAND_SELECT', is_gw_band: '0', gw_band_mask: '0',
+      is_lte_band: '1', lte_band_mask: C.lteBandMask([1, 3]) });
+  } else if (kind === 'b378') {
+    steps.push({ goformId: 'BAND_SELECT', is_gw_band: '0', gw_band_mask: '0',
+      is_lte_band: '1', lte_band_mask: C.lteBandMask([3, 7, 28]) });
+  } else if (kind === 'n78') {
+    steps.push({ goformId: 'WAN_PERFORM_NR5G_BAND_LOCK',
+      nr5g_band_mask: C.nrBandMask([78]) });
+  }
+  for (var i = 0; i < steps.length; i++) {
+    var r = await zteSet(steps[i]);
+    if (!r.ok) return r;
+  }
+  return { ok: true, message: preset.title + ' চালু হয়েছে। Network ফিরতে কিছুক্ষণ লাগতে পারে।' };
+}
+
+/* Handle one action, return HTML to show. */
+async function handleAction(action, params) {
+  params = params || {};
+  state.message = '';
+  state.messageError = false;
+
+  if (action === 'demo') {
+    demoData();
+    return dashboardHtml();
+  }
+  if (action === 'switch' && params.model === 'huawei') {
+    state.model = 'huawei';
+    state.demo = false;
+    return huaweiHtml();
+  }
+  if (action === 'logout') {
+    var sure = await confirmAlert('Logout করবেন?',
+      'iPhone থেকে মনে-রাখা password ও session মুছে যাবে। ' +
+      'আবার ব্যবহার করতে password আবার লিখতে হবে।', 'হ্যাঁ, মুছুন');
+    if (sure) {
+      kcSet('rc_pw_zte', '');
+      kcSet('rc_cookies_zte', '');
+      state.cookies = {};
+      state.password = '';
+      state.loggedIn = false;
+      state.demo = false;
+      state.message = 'Logout হয়েছে। Password মুছে গেছে।';
+    }
+    var again = await ensureLogin(true, false);
+    if (!again) return errorHtml(state.message || 'Login করা হয়নি।');
+    if (state.demo) return dashboardHtml();
+    var dl = await fetchDashboard();
+    return dl.ok ? dashboardHtml() : errorHtml(dl.error);
+  }
+
+  var forcePrompt = action === 'settings';
+  if (state.demo && action !== 'settings' && action !== 'refresh') {
+    /* Demo stays demo for read-only pages; writes ask for real login. */
+    if (action === 'home' || action === 'signal') return action === 'signal' ? signalHtml() : dashboardHtml();
+    if (action === 'devices') return devicesHtml();
+    if (action === 'sms') return smsHtml();
+    if (action === 'wifi') return wifiHtml();
+    if (action === 'preset') return presetHtml();
+    if (action === 'more') return moreHtml();
+    if (action === 'diag') return diagHtml();
+  }
+  if (action === 'refresh') state.demo = false;
+
+  var logged = await ensureLogin(forcePrompt, false);
+  if (!logged) return errorHtml(state.message || 'Login করা হয়নি।');
+  if (state.demo) return dashboardHtml();
+  loadHistory();
+
+  if (action === 'data-on' || action === 'data-off') {
+    var turnOn = action === 'data-on';
+    var okData = await confirmAlert(
+      turnOn ? 'Mobile data চালু করবেন?' : 'Mobile data বন্ধ করবেন?',
+      turnOn ? 'Internet আবার চালু হবে।'
+        : 'Wi-Fi থাকবে, কিন্তু internet বন্ধ হয়ে যাবে। ' +
+          'আবার চালু করতে এই app থেকেই Mobile data চাপতে হবে।',
+      turnOn ? 'হ্যাঁ, চালু করুন' : 'হ্যাঁ, বন্ধ করুন');
+    if (okData) {
+      var rd = await zteSet({ goformId: turnOn ? 'CONNECT_NETWORK' : 'DISCONNECT_NETWORK' });
+      state.message = rd.ok
+        ? (turnOn ? 'Mobile data চালু করা হয়েছে।' : 'Mobile data বন্ধ করা হয়েছে।')
+        : rd.error;
+      state.messageError = !rd.ok;
+    }
+    var dd = await fetchDashboard();
+    return dd.ok ? dashboardHtml() : errorHtml(dd.error);
+  }
+
+  if (action === 'reboot') {
+    var okReboot = await confirmAlert('Router reboot করবেন?',
+      'Router বন্ধ হয়ে আবার চালু হবে। ১-২ মিনিট internet থাকবে না, ' +
+      'সব device disconnect হয়ে আবার connect হবে।', 'হ্যাঁ, reboot করুন');
+    if (!okReboot) {
+      var db0 = await fetchDashboard();
+      return db0.ok ? dashboardHtml() : errorHtml(db0.error);
+    }
+    var rr = await zteSet({ goformId: 'REBOOT_DEVICE' });
+    if (!rr.ok) {
+      state.message = rr.error;
+      state.messageError = true;
+      var db1 = await fetchDashboard();
+      return db1.ok ? dashboardHtml() : errorHtml(rr.error);
+    }
+    state.cookies = {};
+    kcSet('rc_cookies_zte', '');
+    state.loggedIn = false;
+    return pageShell('Reboot', 'home', headerHtml('ZTE MC801A') +
+      '<div class="empty" style="font-size:16px"><b>Reboot শুরু হয়েছে</b><br><br>' +
+      '১-২ মিনিট অপেক্ষা করুন, তারপর Refresh চাপুন।<br><br>' +
+      '<a href="' + actionUrl('refresh') + '"><b>↻ Refresh</b></a></div>');
+  }
+
+  if (action === 'preset-apply') {
+    var rp = await applyPreset(params.kind || '');
+    if (rp.ok) { state.message = rp.message; state.messageError = false; }
+    else if (!rp.cancelled) { state.message = rp.error; state.messageError = true; }
+    var dp = await fetchDashboard();
+    return dp.ok ? dashboardHtml() : errorHtml(dp.error);
+  }
+
+  if (action === 'qr-prompt') {
+    var alert = new Alert();
+    alert.title = 'Wi-Fi QR বানান';
+    alert.message = 'Wi-Fi নাম ও password লিখুন। এটা কোথাও পাঠানো হবে না, ' +
+      'শুধু এই iPhone-এ QR বানানো হবে।';
+    alert.addTextField('Wi-Fi নাম (SSID)', '');
+    alert.addSecureTextField('Wi-Fi password', '');
+    alert.addAction('QR বানান');
+    alert.addCancelAction('বন্ধ করুন');
+    var idx = await alert.presentAlert();
+    if (idx !== 0) return wifiHtml();
+    var ssid = String(alert.textFieldValue(0) || '').trim();
+    var wifiPw = String(alert.textFieldValue(1) || '');
+    if (!ssid) {
+      state.message = 'Wi-Fi নাম লিখুন।';
+      state.messageError = true;
+      return wifiHtml();
+    }
+    return qrResultHtml(ssid, wifiPw);
+  }
+
+  if (action === 'devices') {
+    await fetchDevices();
+    return devicesHtml();
+  }
+  if (action === 'sms') {
+    await fetchSms();
+    return smsHtml();
+  }
+  if (action === 'wifi') {
+    await fetchWifi();
+    return wifiHtml();
+  }
+  if (action === 'preset') return presetHtml();
+  if (action === 'more') return moreHtml();
+  if (action === 'diag') return diagHtml();
+  if (action === 'signal') {
+    var ds = await fetchDashboard();
+    return ds.ok ? signalHtml() : errorHtml(ds.error);
+  }
+  /* home / refresh / settings / switch zte */
+  var dh = await fetchDashboard();
+  return dh.ok ? dashboardHtml() : errorHtml(dh.error);
+}
+
+/* Parse scriptable:// action URLs tapped inside the WebView so the
+   same run/session is reused. If interception is unavailable on the
+   device, the link simply re-runs this script with args.queryParameters. */
+function parseActionUrl(url) {
+  var m = String(url || '').match(/[?&]action=([^&]+)/);
+  if (!m) return null;
+  var params = {};
+  String(url).split('?')[1] && String(url).split('?')[1].split('&').forEach(function (pair) {
+    var kv = pair.split('=');
+    if (kv.length >= 2) {
+      try { params[decodeURIComponent(kv[0])] = decodeURIComponent(kv.slice(1).join('=')); }
+      catch (e) { params[kv[0]] = kv.slice(1).join('='); }
+    }
+  });
+  return { action: params.action || decodeURIComponent(m[1]), params: params };
+}
+
+async function presentHtml(html) {
+  var wv = new WebView();
+  live.closed = false;
+  live.busyAction = false;
+  function maybeStartLive(pageHtml) {
+    /* Live loop only on the real (non-demo) dashboard page. */
+    if (!state.demo && state.loggedIn &&
+        pageHtml.indexOf('data-rc-live="1"') >= 0) {
+      var generation = ++live.generation;
+      runLiveLoop(wv, generation, function (nextHtml) {
+        return wv.loadHTML(nextHtml);
+      }).catch(function () { /* loop errors are handled inside */ });
+    }
+  }
+  wv.shouldAllowRequest = function (request) {
+    var url = request && request.url ? String(request.url) : '';
+    if (url.indexOf('scriptable://') === 0) {
+      var parsed = parseActionUrl(url);
+      if (parsed) {
+        /* Pause live updates while an action (reboot/toggle/preset/
+           navigation) runs, so requests never overlap a write. */
+        stopLive();
+        live.busyAction = true;
+        var settle = live.inFlight
+          ? Promise.race([live.inFlight.catch(function () {}),
+              sleepMs(5000)])
+          : Promise.resolve();
+        settle.then(function () {
+          return handleAction(parsed.action, parsed.params);
+        }).then(function (nextHtml) {
+          live.busyAction = false;
+          return wv.loadHTML(nextHtml).then(function () {
+            maybeStartLive(nextHtml);
+          });
+        }).catch(function (e) {
+          live.busyAction = false;
+          var errHtml = errorHtml('সমস্যা হয়েছে: ' +
+            String((e && e.message) || e));
+          return wv.loadHTML(errHtml);
+        });
+        return false;
+      }
+    }
+    return true;
+  };
+  await wv.loadHTML(html);
+  var presentPromise = wv.present(true);
+  maybeStartLive(html);
+  try {
+    await presentPromise;
+  } finally {
+    /* WebView dismissed: stop the loop cleanly, no more requests. */
+    live.closed = true;
+    stopLive();
+  }
+}
+
+/* Home-screen widget: read-only summary, never prompts. */
+async function runWidget() {
+  var widget = new ListWidget();
+  widget.backgroundColor = new Color('#0b1020');
+  var title = widget.addText('Router Control');
+  title.textColor = new Color('#ffffff');
+  title.font = Font.boldSystemFont(16);
+  widget.addSpacer(6);
+  var logged = false;
+  try { logged = await ensureLogin(false, true); } catch (e) { logged = false; }
+  if (logged && !state.demo) {
+    var res = await fetchDashboard();
+    if (res.ok && state.dashboard) {
+      var d = state.dashboard;
+      var pct = C.signalPercent(d.rsrp);
+      var line1 = widget.addText((d.operator || 'ZTE') + ' • ' +
+        (d.networkType || '') + ' • ' + (pct === null ? '—' : pct + '%'));
+      line1.textColor = new Color('#2dd4bf');
+      line1.font = Font.semiboldSystemFont(14);
+      var line2 = widget.addText('⬇ ' + (d.downMbps || '—') +
+        ' Mbps   ⬆ ' + (d.upMbps || '—') + ' Mbps');
+      line2.textColor = new Color('#eef2ff');
+      line2.font = Font.systemFont(13);
+      var line3 = widget.addText(d.online ? '🟢 Online' : '🔴 Offline');
+      line3.textColor = new Color('#9fb0d8');
+      line3.font = Font.systemFont(12);
+    } else {
+      var err = widget.addText('Router পাওয়া যাচ্ছে না');
+      err.textColor = new Color('#ffc9d2');
+    }
+  } else {
+    var hint = widget.addText('খুলতে tap করুন, তারপর login করুন');
+    hint.textColor = new Color('#9fb0d8');
+    hint.font = Font.systemFont(13);
+  }
+  Script.setWidget(widget);
+}
+
+
+/* ---------- GitHub self-update (iOS v1.3) ----------
+   Once a day, silently: fetch version.json from Mojahid's public
+   repo. If a newer iOS script exists, ask in Bengali, then download
+   it, back up the current script file, and overwrite it in the
+   Scriptable folder. Offline/any failure = silent, app continues. */
+async function httpsGetText(url) {
+  var req = new Request(url);
+  req.method = 'GET';
+  req.timeoutInterval = 15;
+  req.headers = { 'User-Agent': 'RouterControl-iOS-Update' };
+  var text = await req.loadString();
+  var status = (req.response && req.response.statusCode) || 0;
+  if (status && status !== 200) throw new Error('http ' + status);
+  return text || '';
+}
+function ownScriptPaths(fm) {
+  var name = SCRIPT_NAME;
+  try { if (typeof Script !== 'undefined' && Script.name) name = Script.name() || name; }
+  catch (e) {}
+  var dirs = [];
+  try { dirs.push(fm.documentsDirectory()); } catch (e) {}
+  return dirs.map(function (d) { return fm.joinPath(d, name + '.js'); });
+}
+function applyIosUpdate(newScript, fm) {
+  /* Pure-ish core, unit-tested with a mocked FileManager.
+     Returns {ok, path, backupPath} or {ok:false, error}. */
+  if (!newScript || newScript.indexOf('Variables used by Scriptable') < 0 ||
+      newScript.indexOf('Router Control') < 0) {
+    return { ok: false, error: 'badscript' };
+  }
+  var candidates = ownScriptPaths(fm);
+  var path = null;
+  for (var i = 0; i < candidates.length; i++) {
+    if (fm.fileExists(candidates[i])) { path = candidates[i]; break; }
+  }
+  if (!path) return { ok: false, error: 'notfound' };
+  var backupPath = path.replace(/\.js$/, '') + '-backup.js';
+  try {
+    var current = fm.readString(path);
+    if (current) fm.writeString(backupPath, current);
+    fm.writeString(path, newScript);
+  } catch (e) {
+    return { ok: false, error: 'write' };
+  }
+  return { ok: true, path: path, backupPath: backupPath };
+}
+async function checkForUpdate(manual) {
+  try {
+    if (!C || !C.UPDATE_VERSION_URL) return { ok: false };
+    var last = parseInt(kcGet('rc_last_update_check') || '0', 10) || 0;
+    if (!manual && !C.updateCheckDue(last, Date.now())) return { ok: false, skipped: true };
+    var text = await httpsGetText(C.UPDATE_VERSION_URL);
+    kcSet('rc_last_update_check', String(Date.now()));
+    var info = C.parseVersionJson(text);
+    if (!info || !C.iosUpdateAvailable(info, RC_VERSION)) {
+      if (manual) await showAlert('Update', 'আপনার app-ই সর্বশেষ version (iOS v' + RC_VERSION + ')। ✅');
+      return { ok: true, available: false };
+    }
+    var idx = await showAlert('নতুন update এসেছে! 🎉',
+      'Router Control iOS v' + info.ios.version + '\n' + (info.ios.notesBn || '') +
+      '\n\nUpdate করলে script-টা নতুন হয়ে যাবে, password সেভ থাকবে।' +
+      '\nUpdate-এর পর app আবার চালাতে হবে।',
+      ['Update করুন']);
+    if (idx !== 0) return { ok: true, available: true, declined: true };
+    var script = await httpsGetText(info.ios.scriptUrl);
+    var fm = null;
+    try { fm = FileManager.iCloud(); } catch (e) {}
+    var res = fm ? applyIosUpdate(script, fm) : { ok: false, error: 'nofm' };
+    if (!res.ok) {
+      try { fm = FileManager.local(); res = applyIosUpdate(script, fm); }
+      catch (e) { /* keep first error */ }
+    }
+    if (res.ok) {
+      await showAlert('Update হয়ে গেছে! ✅',
+        'এখন এই page বন্ধ করে Router Control আবার চালান।\n' +
+        'আগের version backup হিসেবে সেভ আছে (Router Control-backup)।');
+      return { ok: true, available: true, updated: true };
+    }
+    await showAlert('নিজে নিজে update হয়নি',
+      'চিন্তা নেই। এই link থেকে নতুন file download করে Files থেকে Share → Scriptable বেছে নিলেই update হয়ে যাবে:\n' +
+      info.ios.scriptUrl);
+    return { ok: false, available: true, error: res.error };
+  } catch (e) {
+    if (manual) {
+      try { await showAlert('Update check হয়নি', 'Internet আছে কিনা দেখে আবার চেষ্টা করুন।'); }
+      catch (e2) {}
+    }
+    return { ok: false, error: 'silent' }; /* offline: never block the app */
+  }
+}
+
+async function main() {
+  loadHistory();
+  var params = {};
+  try { params = (typeof args !== 'undefined' && args.queryParameters) || {}; }
+  catch (e) { params = {}; }
+  var action = params.action || 'home';
+  diag('Router', 'ZTE MC801A');
+  diag('App version', RC_VERSION);
+  diag('Action', action);
+  if (typeof config !== 'undefined' && config.runsInWidget) {
+    await runWidget();
+    Script.complete();
+    return;
+  }
+  if (action === 'home') await checkForUpdate(false);
+  var html;
+  try {
+    html = await handleAction(action, params);
+  } catch (e) {
+    html = errorHtml('সমস্যা হয়েছে: ' + String((e && e.message) || e) +
+      '। আবার চেষ্টা করুন।');
+  }
+  await presentHtml(html);
+  Script.complete();
+}
+
+/* Exposed for Node unit tests only; harmless in Scriptable. */
+if (typeof globalThis !== 'undefined') {
+  globalThis.__RC = {
+    sha256Upper: rcSha256Upper, md5Lower: rcMd5Lower, base64: rcBase64,
+    core: C, state: state, handleAction: handleAction,
+    dashboardHtml: dashboardHtml, devicesHtml: devicesHtml,
+    smsHtml: smsHtml, wifiHtml: wifiHtml, presetHtml: presetHtml,
+    parseActionUrl: parseActionUrl, actionUrl: actionUrl,
+    zteLogin: zteLogin, fetchDashboard: fetchDashboard,
+    fetchDevices: fetchDevices, fetchSms: fetchSms, fetchWifi: fetchWifi,
+    demoData: demoData, live: live, stopLive: stopLive,
+    fetchLiveTick: fetchLiveTick, reconcileSpeed: reconcileSpeed,
+    emaSpeed: emaSpeed, livePayload: livePayload,
+    seedLiveFromDashboard: seedLiveFromDashboard,
+    checkForUpdate: checkForUpdate, applyIosUpdate: applyIosUpdate,
+    ownScriptPaths: ownScriptPaths,
+    presentHtml: presentHtml
+  };
+}
+
+if (typeof Request !== 'undefined' && typeof Alert !== 'undefined' &&
+    typeof WebView !== 'undefined' && typeof Keychain !== 'undefined') {
+  globalThis.__rcMainPromise = main();
+}
+

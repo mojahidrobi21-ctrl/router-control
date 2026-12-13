@@ -1,0 +1,1940 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Router Control</title>
+<style>
+:root{
+  --bg:#070b16; --bg2:#0a0f22; --card:#121a33; --card2:#182242;
+  --text:#ffffff; --muted:#9aa7cf; --line:#232f5c;
+  --grad:linear-gradient(90deg,#6d5cff,#a44fe0,#ff4f9a);
+  --grad-teal:linear-gradient(90deg,#00b8c9,#00c853);
+  --input:#1a2450; --tabbar:#0b1128;
+  --ok:#2ee66b; --warn:#ffb300; --bad:#ff5252;
+}
+body.light{
+  --bg:#eef1ff; --bg2:#e2e8ff; --card:#ffffff; --card2:#f4f6ff;
+  --text:#101736; --muted:#46507c; --line:#c9d2f5;
+  --input:#eef1ff; --tabbar:#ffffff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:linear-gradient(180deg,var(--bg),var(--bg2));color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;
+  font-size:14.5px;line-height:1.35;min-height:100vh}
+button{font:inherit;cursor:pointer;border:none}
+input,select{font:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:10px 12px 86px}
+.hidden{display:none!important}
+/* ---------- login (compact, v1.1 proportions) ---------- */
+.logo{width:70px;height:70px;margin:16px auto 8px;border-radius:50%;
+  background:linear-gradient(135deg,#7c4dff,#ff4f9a);display:flex;align-items:center;
+  justify-content:center;font-size:33px;box-shadow:0 12px 34px rgba(201,79,216,.45)}
+h1.appname{text-align:center;font-size:25px;margin:4px 0 2px}
+.subtitle{text-align:center;color:var(--muted);margin:0 0 15px;font-size:14.5px}
+.modelrow{display:flex;gap:9px;margin-bottom:12px}
+.modelbtn{flex:1;padding:10px 6px;border-radius:12px;background:var(--card);
+  color:var(--text);font-weight:700;font-size:14.5px;border:2px solid transparent}
+.modelbtn.sel{background:var(--grad-teal);color:#fff}
+label.flabel{display:block;color:var(--muted);font-size:11.5px;font-weight:700;
+  letter-spacing:1px;margin:11px 2px 5px}
+.finput{width:100%;padding:11px 12px;border-radius:12px;border:2px solid var(--line);
+  background:var(--input);color:var(--text);font-size:15.5px;outline:none}
+.finput:focus{border-color:#7c4dff}
+.bigbtn{width:100%;padding:13px;border-radius:14px;background:var(--grad);color:#fff;
+  font-size:17px;font-weight:800;margin-top:18px;box-shadow:0 10px 26px rgba(255,79,154,.35)}
+.bigbtn:disabled{opacity:.55}
+.demobtn{width:100%;padding:11px;border-radius:14px;background:transparent;color:var(--text);
+  font-size:15.5px;font-weight:700;margin-top:9px;border:2px solid var(--line)}
+.note{color:var(--muted);text-align:center;margin:14px 6px 0;font-size:13px}
+.remember{display:flex;align-items:center;gap:9px;margin-top:11px;color:var(--muted);font-size:13.5px}
+.remember input{width:18px;height:18px}
+.errbox{background:#3d0f1e;border:2px solid var(--bad);color:#ffd7d7;border-radius:13px;
+  padding:10px 12px;margin-top:13px;font-size:14px}
+body.light .errbox{background:#ffe3e3;color:#7a0d0d}
+.errbox button{margin-top:9px;background:transparent;color:inherit;border:1.5px solid currentColor;
+  border-radius:9px;padding:7px 13px;font-weight:700}
+/* ---------- app header + router switcher ---------- */
+.topbar{display:flex;align-items:center;gap:8px;padding:12px 14px 2px;max-width:560px;margin:0 auto}
+.topbar .titles{flex:1;min-width:0}
+.topbar .title{font-size:21px;font-weight:800;line-height:1.15}
+.topbar .subtitle2{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{background:var(--card);color:var(--text);width:36px;height:36px;border-radius:12px;
+  font-size:16px;flex:none;border:1px solid var(--line)}
+.chip{padding:4px 9px;border-radius:999px;font-weight:700;font-size:12.5px;white-space:nowrap}
+.chip.temp{background:#3a2a12;color:#ffb74d}
+body.light .chip.temp{background:#ffe9c9;color:#8a5a00}
+.switcher{display:flex;max-width:532px;margin:10px auto 0;padding:4px;gap:4px;
+  background:var(--card);border:1px solid var(--line);border-radius:999px}
+.switcher button{flex:1;padding:8px 4px;border-radius:999px;background:transparent;
+  color:var(--muted);font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden}
+.switcher button .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+  background:#5a6796;margin-right:6px;vertical-align:1px}
+.switcher button.sel{background:linear-gradient(90deg,#6d5cff,#9333ea);color:#fff}
+.switcher button.sel .dot{background:#2ee66b}
+.demobanner{max-width:532px;margin:10px auto 0;padding:7px 12px;border-radius:11px;
+  background:linear-gradient(90deg,#ff9800,#ff5722);color:#fff;font-weight:800;text-align:center;font-size:13.5px}
+/* ---------- cards ---------- */
+.card{background:var(--card);border-radius:16px;padding:12px;margin-top:11px;border:1px solid var(--line)}
+.signalcard{color:#fff;border:none;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#0e7c86,#0a9d6e)}
+.signalcard.q-mid{background:linear-gradient(135deg,#b26a00,#d97706)}
+.signalcard.q-bad{background:linear-gradient(135deg,#c81e3a,#e11d48)}
+.signalcard.q-unknown{background:linear-gradient(135deg,#334155,#475569)}
+.signalcard .topline{font-size:12.5px;font-weight:600;opacity:.95;padding-right:104px}
+.signalcard .quality{font-size:27px;font-weight:800;line-height:1.15;margin-top:2px;padding-right:104px}
+.signalcard .celline{font-size:12.5px;opacity:.92;margin-top:2px;padding-right:104px}
+.ringwrap{position:absolute;top:12px;right:12px;width:92px;height:92px}
+.ringwrap svg{transform:rotate(-90deg)}
+.ringwrap .ringbg{fill:none;stroke:rgba(255,255,255,.28);stroke-width:9}
+.ringwrap .ringfg{fill:none;stroke:#fde68a;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .5s}
+.ringwrap .ringpct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:21px;font-weight:800}
+.bars{display:flex;align-items:flex-end;gap:3px;height:20px;margin-top:8px}
+.bars i{width:8px;background:rgba(255,255,255,.35);border-radius:2px;display:block}
+.bars i.on{background:#fff}
+.barlabel{font-size:12.5px;font-weight:700;margin-left:8px}
+.siggrid{display:flex;gap:8px;margin-top:10px}
+.siggrid>div{flex:1;background:rgba(255,255,255,.16);border-radius:12px;padding:7px 9px;min-width:0;text-align:center}
+.siggrid .k{font-size:11px;opacity:.9;font-weight:700;letter-spacing:.6px}
+.siggrid .v{font-size:15.5px;font-weight:800;word-break:break-word}
+.duo{display:flex;gap:10px;margin-top:11px}
+.duo>.card{flex:1;margin-top:0;min-width:0;padding:11px 12px 7px}
+.duo .k{font-size:12.5px;color:var(--muted);font-weight:600}
+.duo .v{font-size:23px;font-weight:800;line-height:1.15}
+.duo .v small{font-size:12.5px;color:var(--muted);font-weight:600}
+.spark{width:100%;height:34px;display:block;margin-top:2px}
+.quickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+.qa{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 12px;
+  display:flex;align-items:center;gap:10px;color:var(--text);text-align:left;width:100%}
+.qa .tile{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;
+  justify-content:center;font-size:19px;color:#fff}
+.tile-teal{background:linear-gradient(135deg,#0ea5a4,#059669)}
+.tile-orange{background:linear-gradient(135deg,#f97316,#ef4444)}
+.tile-blue{background:linear-gradient(135deg,#6366f1,#3b82f6)}
+.tile-pink{background:linear-gradient(135deg,#d946ef,#ec4899)}
+.qa .t{font-weight:800;font-size:14.5px;line-height:1.2}
+.qa .s{color:var(--muted);font-size:12px}
+.qa .s.on{color:var(--ok);font-weight:700}
+.qa.disabled{opacity:.45}
+.switch{position:relative;width:48px;height:28px;flex:none;margin-left:auto}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2}
+.switch .track{position:absolute;inset:0;background:#3a4478;border-radius:99px;transition:.25s}
+.switch .track:after{content:"";position:absolute;width:21px;height:21px;border-radius:50%;
+  background:#fff;top:3.5px;left:4px;transition:.25s}
+.switch input:checked + .track{background:#00c853}
+.switch input:checked + .track:after{left:23px}
+.switch input:disabled + .track{opacity:.4}
+.datacard .row1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.datacard .t{font-size:16px;font-weight:800}
+.datacard .lim{color:var(--muted);font-size:12.5px;text-align:right}
+.progress{height:8px;background:var(--card2);border-radius:99px;margin:9px 0 7px;overflow:hidden}
+body.light .progress{background:#dde4ff}
+.progress i{display:block;height:100%;border-radius:99px;transition:width .5s;
+  background:linear-gradient(90deg,#22d3ee,#818cf8)}
+.progress i.alert{background:linear-gradient(90deg,#f59e0b,#ef4444)}
+.datacard .sub{color:var(--muted);font-size:12.5px}
+.datacard .sub b{color:var(--text)}
+.alertnote{color:var(--warn);font-weight:700;font-size:13px;margin-top:5px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--muted)} .kv .v{font-weight:700;text-align:right;word-break:break-all}
+h2.sec{font-size:17px;margin:16px 2px 4px}
+.device{display:flex;gap:10px;align-items:center}
+.device .ava{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#2979ff,#7c4dff);
+  color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.device .name{font-weight:800;font-size:15px;word-break:break-all}
+.device .meta{color:var(--muted);font-size:12.5px;word-break:break-all}
+.smscard .from{display:flex;justify-content:space-between;gap:8px}
+.smscard .num{font-weight:800;font-size:14.5px;word-break:break-all}
+.smscard .date{color:var(--muted);font-size:12px;white-space:nowrap}
+.smscard .body{margin-top:5px;white-space:pre-wrap;word-break:break-word;font-size:14px}
+.unread{display:inline-block;background:var(--bad);color:#fff;border-radius:99px;
+  padding:1px 8px;font-size:11px;font-weight:800;margin-left:6px;vertical-align:1px}
+.pillbtn{padding:8px 13px;border-radius:11px;background:var(--card2);color:var(--text);
+  font-weight:800;border:2px solid var(--line);font-size:14px}
+.pillbtn.sel{background:var(--grad-teal);color:#fff;border-color:transparent}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.savebtn{width:100%;padding:12px;border-radius:13px;background:var(--grad);color:#fff;
+  font-size:15.5px;font-weight:800;margin-top:13px}
+.warnbox{background:#3a2a12;border:2px solid var(--warn);color:#ffe1a8;border-radius:13px;
+  padding:10px 12px;margin-top:11px;font-size:14px}
+body.light .warnbox{background:#fff3d6;color:#7a5200}
+details.adv{margin-top:11px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:3px 12px 12px}
+details.adv summary{font-size:16px;font-weight:800;padding:10px 0;cursor:pointer}
+.bandgrid{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+.bandgrid label{background:var(--card2);border:2px solid var(--line);border-radius:11px;
+  padding:6px 10px;font-weight:700;display:flex;gap:6px;align-items:center}
+.bandgrid input{width:16px;height:16px}
+.graphcard svg{width:100%;height:110px;display:block}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.qrbox{background:#fff;border-radius:16px;padding:14px;margin:12px auto 4px;width:fit-content;max-width:100%}
+.qrbox svg{display:block;width:min(260px,72vw);height:auto}
+.presetlist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.presetlist button{background:var(--card2);border:2px solid var(--line);color:var(--text);
+  border-radius:13px;padding:11px 13px;text-align:left;font-weight:800;font-size:15px}
+.presetlist button small{display:block;color:var(--muted);font-weight:600;font-size:12.5px;margin-top:1px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--tabbar);
+  border-top:1px solid var(--line);display:flex;padding:5px 8px calc(5px + env(safe-area-inset-bottom));z-index:20}
+.tabbar button{flex:1;background:transparent;color:var(--muted);font-size:12px;font-weight:700;
+  padding:3px 2px;border-radius:13px}
+.tabbar button .ic{display:flex;align-items:center;justify-content:center;font-size:17px;
+  width:46px;height:27px;margin:0 auto 1px;border-radius:999px}
+.tabbar button.sel{color:var(--text)}
+.tabbar button.sel .ic{background:linear-gradient(90deg,#6d5cff,#9333ea);color:#fff}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;
+  justify-content:center;padding:14px;z-index:50}
+.modal .box{background:var(--card);border-radius:17px;padding:15px;max-width:460px;width:100%;
+  max-height:88vh;overflow:auto;border:1px solid var(--line)}
+.modal h3{margin:0 0 7px;font-size:18px}
+.modal p{color:var(--muted);margin:0 0 7px;font-size:14.5px}
+.modal .btns{display:flex;gap:9px;margin-top:15px}
+.modal .btns button{flex:1;padding:11px;border-radius:11px;font-weight:800;font-size:15px}
+.btn-cancel{background:var(--card2);color:var(--text);border:2px solid var(--line)}
+.btn-ok{background:var(--grad);color:#fff}
+.btn-danger{background:linear-gradient(90deg,#ff3b30,#d90429);color:#fff}
+pre.diag{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border-radius:11px;
+  padding:10px;font-size:12px;line-height:1.5;color:var(--text);max-height:52vh;overflow:auto}
+.toast{position:fixed;left:12px;right:12px;bottom:78px;max-width:528px;margin:0 auto;
+  background:#101736;color:#fff;border:2px solid var(--line);border-radius:15px;
+  padding:11px 14px;font-size:14.5px;font-weight:600;z-index:60;text-align:center;
+  box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.spin{display:inline-block;width:19px;height:19px;border:3px solid rgba(255,255,255,.4);
+  border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-4px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.muted{color:var(--muted)} .center{text-align:center}
+.about{text-align:center;color:var(--muted);margin-top:20px;font-size:13.5px}
+.about b{color:var(--text)}
+.badge{display:inline-block;background:var(--bad);color:#fff;border-radius:99px;padding:0 7px;font-size:11px;font-weight:800;margin-left:4px}
+.danger-zone{border:2px solid var(--bad)!important}
+.smallbtn{padding:6px 11px;border-radius:9px;background:var(--card2);color:var(--text);font-weight:700;border:1.5px solid var(--line);font-size:13px}
+textarea.finput{min-height:64px;resize:vertical}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginView" class="wrap">
+  <div class="logo">📡</div>
+  <h1 class="appname" id="loginTitle">ZTE MC801A</h1>
+  <p class="subtitle">আপনার router-এ connect করুন</p>
+
+  <div class="modelrow">
+    <button class="modelbtn sel" id="modelZte" onclick="selectModel('zte')">ZTE MC801A</button>
+    <button class="modelbtn" id="modelHuawei" onclick="selectModel('huawei')">Huawei DG8245W2</button>
+  </div>
+
+  <div id="usernameRow" class="hidden">
+    <label class="flabel" for="username">USERNAME</label>
+    <input class="finput" id="username" value="admin" autocomplete="username">
+  </div>
+
+  <label class="flabel" for="routerIp">ROUTER IP</label>
+  <input class="finput" id="routerIp" value="192.168.0.1" inputmode="decimal" autocomplete="off">
+
+  <label class="flabel" for="routerPw">PASSWORD</label>
+  <input class="finput" id="routerPw" type="password" autocomplete="current-password"
+         placeholder="Router-এর password দিন">
+
+  <label class="remember"><input type="checkbox" id="rememberPw">
+    <span>Password এই phone-এ মনে রাখুন (নিরাপদভাবে সেভ হবে)</span></label>
+
+  <div id="loginError" class="errbox hidden"></div>
+
+  <button class="bigbtn" id="connectBtn" onclick="doLogin()">Connect</button>
+  <button class="demobtn" onclick="startDemo()">👀 Demo দেখুন (router ছাড়াই)</button>
+
+  <p class="note">Phone অবশ্যই router-এর Wi-Fi-তে থাকতে হবে।<br>
+  আগে browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করুন।</p>
+  <p class="about">Router Control v1.6<br>Developer: <b>Mujahid</b></p>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="appView" class="hidden">
+  <div class="topbar">
+    <div class="titles">
+      <div class="title" id="pageTitle">Home</div>
+      <div class="subtitle2" id="subTitle">ZTE MC801A</div>
+    </div>
+    <span class="chip temp hidden" id="tempChip">🌡 --°C</span>
+    <button class="iconbtn" onclick="toggleTheme()" title="Theme">🌓</button>
+    <button class="iconbtn" onclick="manualRefresh()" title="Refresh">⟳</button>
+  </div>
+  <div class="switcher" id="routerSwitcher">
+    <button id="sw-zte" class="sel" onclick="switchRouter('zte')"><span class="dot"></span>ZTE MC801A</button>
+    <button id="sw-huawei" onclick="switchRouter('huawei')"><span class="dot"></span>Huawei DG8245W2</button>
+  </div>
+  <div class="demobanner hidden" id="demoBanner">⚠️ DEMO MODE — এটা নমুনা data, আসল router না</div>
+
+  <div class="wrap">
+    <!-- HOME -->
+    <section id="page-home">
+      <div class="card signalcard q-unknown" id="signalCard">
+        <div class="topline" id="sigTopLine">--</div>
+        <div class="quality" id="quality">--</div>
+        <div class="celline" id="cellLine"></div>
+        <div class="ringwrap">
+          <svg width="92" height="92" viewBox="0 0 92 92">
+            <circle class="ringbg" cx="46" cy="46" r="39"></circle>
+            <circle class="ringfg" id="ringFg" cx="46" cy="46" r="39"
+              stroke-dasharray="245" stroke-dashoffset="245"></circle>
+          </svg>
+          <div class="ringpct" id="signalPct">--%</div>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <div class="bars" id="bars"></div>
+          <div class="barlabel" id="barLabel"></div>
+        </div>
+        <div class="siggrid">
+          <div><div class="k">SINR</div><div class="v" id="sinrVal">--</div></div>
+          <div><div class="k">RSRP</div><div class="v" id="rsrpChip">--</div></div>
+          <div><div class="k">RSRQ</div><div class="v" id="rsrqVal">--</div></div>
+        </div>
+      </div>
+
+      <div class="duo">
+        <div class="card"><div class="k">↓ Download</div>
+          <div class="v"><span id="downVal">--</span> <small>Mbps</small></div>
+          <svg class="spark" viewBox="0 0 140 34" preserveAspectRatio="none">
+            <polyline id="sparkDown" fill="none" stroke="#22d3ee" stroke-width="2"
+              stroke-linejoin="round" stroke-linecap="round" points=""/></svg></div>
+        <div class="card"><div class="k">↑ Upload</div>
+          <div class="v"><span id="upVal">--</span> <small>Mbps</small></div>
+          <svg class="spark" viewBox="0 0 140 34" preserveAspectRatio="none">
+            <polyline id="sparkUp" fill="none" stroke="#f472b6" stroke-width="2"
+              stroke-linejoin="round" stroke-linecap="round" points=""/></svg></div>
+      </div>
+
+      <div class="quickgrid">
+        <div class="qa" id="qaData">
+          <div class="tile tile-teal">📡</div>
+          <div><div class="t" id="dataToggleTitle">Mobile data</div>
+            <div class="s" id="dataState">--</div></div>
+          <label class="switch"><input type="checkbox" id="dataSwitch" onchange="onDataToggle(this)">
+            <span class="track"></span></label>
+        </div>
+        <button class="qa" id="qaReboot" onclick="onReboot()">
+          <div class="tile tile-orange">⟳</div>
+          <div><div class="t">Reboot</div><div class="s">Router আবার চালু</div></div>
+        </button>
+        <button class="qa" onclick="openWifiQr()">
+          <div class="tile tile-blue">▦</div>
+          <div><div class="t">Wi-Fi QR</div><div class="s">Share করুন</div></div>
+        </button>
+        <button class="qa" id="qaPreset" onclick="openPreset()">
+          <div class="tile tile-pink">🎚</div>
+          <div><div class="t">Preset</div><div class="s">Speed / band</div></div>
+        </button>
+      </div>
+      <p class="note hidden" id="huaweiQaNote">Huawei-তে Mobile data / Reboot / Preset এই
+        version-এ বন্ধ (যাচাই বাকি) — শুধু তথ্য দেখা যাবে। Wi-Fi QR নিজে লিখে বানানো যাবে।</p>
+
+      <div class="card datacard">
+        <div class="row1"><span class="t">এই মাসের data</span>
+          <span class="lim" id="dataLimitLabel"></span></div>
+        <div class="progress"><i id="dataProgressFill" style="width:0%"></i></div>
+        <div class="sub" id="dataSub"></div>
+        <div class="alertnote hidden" id="dataAlertNote"></div>
+      </div>
+      <p class="note" id="lastUpdate"></p>
+    </section>
+
+    <!-- SIGNAL -->
+    <section id="page-signal" class="hidden">
+      <h2 class="sec">📈 Signal</h2>
+      <div class="card graphcard">
+        <svg viewBox="0 0 320 110" preserveAspectRatio="none">
+          <polyline id="graphRsrp" fill="none" stroke="#2ee6a8" stroke-width="2.5"
+            stroke-linejoin="round" stroke-linecap="round" points=""/>
+          <polyline id="graphSinr" fill="none" stroke="#fbbf24" stroke-width="2.5"
+            stroke-linejoin="round" stroke-linecap="round" points=""/>
+        </svg>
+        <div class="legend">
+          <span><i style="background:#2ee6a8"></i>RSRP (dBm)</span>
+          <span><i style="background:#fbbf24"></i>SINR (dB)</span>
+          <span id="graphNote">শেষ কিছুক্ষণের graph</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="kv"><span class="k">Signal quality</span><span class="v" id="sigQuality">--</span></div>
+        <div class="kv"><span class="k">RSRP</span><span class="v" id="sigRsrp">--</span></div>
+        <div class="kv"><span class="k">SINR</span><span class="v" id="sigSinr">--</span></div>
+        <div class="kv"><span class="k">RSRQ</span><span class="v" id="sigRsrq">--</span></div>
+        <div class="kv"><span class="k">Network</span><span class="v" id="sigNet">--</span></div>
+        <div class="kv"><span class="k">Operator</span><span class="v" id="sigOperator">--</span></div>
+        <div class="kv"><span class="k">Band</span><span class="v" id="sigBand">--</span></div>
+        <div class="kv"><span class="k">Carrier Aggregation</span><span class="v" id="sigCa">--</span></div>
+        <div class="kv"><span class="k">Cell / PCI / EARFCN</span><span class="v" id="sigCell">--</span></div>
+        <div class="kv"><span class="k">Temperature</span><span class="v" id="sigTemp">--</span></div>
+        <div class="kv"><span class="k">WAN IP</span><span class="v" id="sigWanIp">--</span></div>
+        <div class="kv"><span class="k">APN</span><span class="v" id="sigApn">--</span></div>
+        <div class="kv"><span class="k">Connected device</span><span class="v" id="sigSta">--</span></div>
+      </div>
+      <p class="note">Signal % হিসাব: RSRP −120 dBm = 0%, −80 dBm = 100% ধরে সরল হিসাব।</p>
+    </section>
+
+    <!-- DEVICES -->
+    <section id="page-devices" class="hidden">
+      <h2 class="sec">📱 Connected Devices</h2>
+      <p class="muted">Router-এ এখন যেসব device connected আছে।</p>
+      <div class="btnrow"><button class="pillbtn" onclick="loadDevices()">⟳ আবার আনুন</button></div>
+      <div id="deviceList"></div>
+    </section>
+
+    <!-- SMS -->
+    <section id="page-sms" class="hidden">
+      <h2 class="sec">💬 SMS <span id="smsUnreadBadge"></span></h2>
+      <p class="muted">Router/SIM-এ আসা SMS। পাঠানো/মোছা করলে আগে জিজ্ঞেস করা হবে।</p>
+      <div class="btnrow"><button class="pillbtn" onclick="loadSms()">⟳ আবার আনুন</button>
+      <button class="pillbtn" onclick="toggleSmsSend()">✉️ নতুন SMS পাঠান</button>
+      <button class="pillbtn" onclick="loadPhonebook()">📒 Phonebook</button></div>
+      <div id="smsSendBox" class="hidden card">
+        <label class="flabel">নম্বর</label>
+        <input class="finput" id="smsTo" inputmode="tel" placeholder="যেমন 018xxxxxxxx">
+        <label class="flabel">Message</label>
+        <textarea class="finput" id="smsText" placeholder="Message লিখুন"></textarea>
+        <p class="muted">SMS পাঠালে SIM-এর balance থেকে টাকা কাটতে পারে।</p>
+        <button class="savebtn" onclick="sendSms()">SMS পাঠান</button>
+      </div>
+      <div id="phonebookList"></div>
+      <div id="smsList"></div>
+    </section>
+
+    <!-- MORE -->
+    <section id="page-more" class="hidden">
+      <h2 class="sec">ℹ️ Router তথ্য</h2>
+      <div id="routerInfo"><div class="card muted">তথ্য আনা হচ্ছে...</div></div>
+
+      <h2 class="sec">🌐 Internet (WAN/APN)</h2>
+      <div id="wanInfo"><div class="card muted">তথ্য আনা হচ্ছে...</div></div>
+
+      <h2 class="sec">📶 Wi-Fi</h2>
+      <div id="wifiList"></div>
+
+      <h2 class="sec">🌐 Network</h2>
+      <div class="card">
+        <div class="kv"><span class="k">APN</span><span class="v" id="apnVal">--</span></div>
+        <div class="kv"><span class="k">Network type</span><span class="v" id="netType2">--</span></div>
+        <div class="kv"><span class="k">Band</span><span class="v" id="bandVal2">--</span></div>
+      </div>
+
+      <div id="zteNetworkTools">
+        <h2 class="sec">Network mode</h2>
+        <p class="muted">সাধারণত <b>Auto</b> রাখাই ভালো। বদলালে internet কিছুক্ষণ বন্ধ থাকতে পারে।</p>
+        <div class="btnrow">
+          <button class="pillbtn" onclick="setBearer('WL_AND_5G','Auto (5G/4G)')">Auto</button>
+          <button class="pillbtn" onclick="setBearer('Only_LTE','শুধু 4G')">শুধু 4G</button>
+          <button class="pillbtn" onclick="setBearer('Only_5G','শুধু 5G')">শুধু 5G</button>
+        </div>
+
+        <details class="adv">
+          <summary>⚙️ Advanced: Band lock</summary>
+          <div class="warnbox">⚠️ <b>সাবধান!</b> ভুল band lock করলে internet পুরোপুরি বন্ধ হয়ে যেতে পারে।
+            নিশ্চিত না হলে এটা ছোঁবেন না। সমস্যা হলে নিচের <b>“Auto (সব band)”</b> চাপলেই আগের মতো হয়ে যাবে।</div>
+          <h3>4G (LTE) band</h3>
+          <div class="bandgrid" id="lteBands"></div>
+          <div class="btnrow">
+            <button class="pillbtn" onclick="applyLteBands(false)">4G band প্রয়োগ করুন</button>
+            <button class="pillbtn sel" onclick="applyLteBands(true)">Auto (সব band)</button>
+          </div>
+          <h3>5G (NR) band</h3>
+          <div class="bandgrid" id="nrBands"></div>
+          <div class="btnrow">
+            <button class="pillbtn" onclick="applyNrBands(false)">5G band প্রয়োগ করুন</button>
+            <button class="pillbtn sel" onclick="applyNrBands(true)">Auto (সব band)</button>
+          </div>
+        </details>
+      </div>
+      <div id="huaweiNetworkNote" class="hidden">
+        <div class="warnbox">Huawei router-এর জন্য এই version-এ শুধু তথ্য দেখা যাবে।
+          Setting বদলানো আর Reboot এখনো যাচাই করা হয়নি, তাই বন্ধ রাখা হয়েছে —
+          ভুল command দিয়ে router নষ্ট করার ঝুঁকি নেওয়া হয়নি।</div>
+        <div class="card"><div id="huaweiRaw" class="muted"></div></div>
+      </div>
+
+      <h2 class="sec">🏠 LAN-DHCP</h2>
+      <div id="lanInfo"><div class="card muted">তথ্য আনা হচ্ছে...</div></div>
+
+      <h2 class="sec">🛡️ নিরাপত্তা (Firewall)</h2>
+      <div id="fwInfo"></div>
+
+      <h2 class="sec">📊 Data statistics</h2>
+      <div id="usageInfo"></div>
+
+      <h2 class="sec">⚙️ System</h2>
+      <div id="sysInfo"><div class="card muted">তথ্য আনা হচ্ছে...</div></div>
+      <div id="zteSystemTools">
+        <details class="adv danger-zone">
+          <summary>⚠️ Advanced: Cell lock (বিপজ্জনক)</summary>
+          <div class="warnbox"><b>খুব সাবধান!</b> Cell lock করলে router শুধু ওই tower-এই আটকে থাকবে।
+          কিছু firmware-এ lock খুলতে <b>factory reset</b> পর্যন্ত লাগতে পারে। নিশ্চিত না হলে ছোঁবেন না।</div>
+          <label class="flabel">PCI</label><input class="finput" id="cellPci" inputmode="numeric">
+          <label class="flabel">EARFCN</label><input class="finput" id="cellEarfcn" inputmode="numeric">
+          <label class="flabel">নিশ্চিত হলে বড় হাতের YES লিখুন</label>
+          <input class="finput" id="cellYes" autocomplete="off">
+          <button class="savebtn" onclick="applyCellLock()">Cell lock প্রয়োগ করুন</button>
+        </details>
+        <div class="card">
+          <p class="muted" style="margin:0">USSD, APN বদলানো, DHCP range, port forwarding/DMZ,
+          admin password বদলানো আর factory reset — এগুলোর command এই firmware-এর জন্য
+          নিশ্চিতভাবে যাচাই করা যায়নি, তাই app থেকে করা যাবে না (ভুল command-এ router নষ্ট হতে পারে)।
+          এগুলো router-এর নিজের web page (browser-এ router IP) থেকে করুন।</p>
+        </div>
+      </div>
+
+      <h2 class="sec">📊 Data limit</h2>
+      <div class="card">
+        <p class="muted" style="margin:0">মাসে কত GB পর্যন্ত ব্যবহার করতে চান, সেটা লিখলে Home-এ
+          progress bar দেখাবে। খালি রাখলে limit দেখাবে না।</p>
+        <label class="flabel" for="limitGB">মাসের limit (GB)</label>
+        <input class="finput" id="limitGB" inputmode="decimal" placeholder="যেমন 100">
+        <label class="flabel" for="alertPct">কত % হলে সতর্ক করবে</label>
+        <input class="finput" id="alertPct" inputmode="numeric" placeholder="80">
+        <button class="savebtn" onclick="saveDataLimit()">Data limit সেভ করুন</button>
+      </div>
+
+      <h2 class="sec">🚦 Speed limit</h2>
+      <div class="card">
+        <p class="muted" style="margin:0"><b>সত্যি কথা:</b> ZTE MC801A router-এ কোনো
+        device-এর speed কমিয়ে দেওয়ার (QoS / rate limit) কোনো নিরাপদ setting নেই —
+        internet-এ খুঁজে দেখা হয়েছে, এই model-এর জন্য এমন কোনো command-ই পাওয়া যায়নি।
+        তাই app-এ ভুয়া speed-limit button দেওয়া হয়নি।<br><br>
+        <b>Data limit আর speed limit এক জিনিস না:</b> উপরের Data limit হলো মাসে মোট
+        কত GB ব্যবহার হলো তার সতর্কবার্তা — এতে speed কমে না। Speed limit মানে কারো
+        download-এর গতি বেঁধে দেওয়া, যেটা এই router পারে না।<br><br>
+        <b>যা যা করা যায়:</b><br>
+        • অতিথিদের <b>Guest Wi-Fi</b> বা <b>2.4 GHz</b> Wi-Fi-তে রাখুন — 5 GHz-এর চেয়ে
+        এমনিতেই ধীর, আপনার নিজের phone 5 GHz-তে রাখুন<br>
+        • Router-এর নিজের web page-এ <b>Parental control</b> থাকলে সেখান থেকে নির্দিষ্ট
+        device-এর internet চালু থাকার <b>সময়</b> বেঁধে দেওয়া যায় (speed না, সময়)<br>
+        • সত্যিকারের per-user speed limit চাইলে আলাদা router লাগবে যেটা এটা পারে
+        (যেমন MikroTik hotspot-এ প্রতি user-এর speed বেঁধে দেওয়া যায়)</p>
+      </div>
+
+      <h2 class="sec">🔄 Update</h2>
+      <div class="card">
+        <p class="muted" style="margin:0">নতুন version এলে app-এর ভিতর থেকেই download/install করা যাবে।
+          Update check শুধু Mojahid-এর GitHub repo-তে যায় — কোনো password বা router-এর তথ্য পাঠানো হয় না।
+          App খুললে দিনে একবার নিজে নিজে check হয়।</p>
+        <button class="savebtn" id="updateBtn" onclick="checkUpdate(true)">🔄 Update check করুন</button>
+        <p class="muted" id="updateStatus" style="margin:8px 0 0"></p>
+      </div>
+
+      <h2 class="sec">⚙️ App</h2>
+      <div class="btnrow">
+        <button class="pillbtn" onclick="toggleTheme()">🌓 Dark / Light</button>
+        <button class="pillbtn" onclick="showDiag()">🩺 সমস্যার তথ্য</button>
+      </div>
+      <button class="demobtn" onclick="doLogout()">Logout / Router বদলান</button>
+      <p class="about">Router Control v1.6<br>Developer: <b>Mujahid</b><br>
+        <span id="aboutModel"></span></p>
+    </section>
+  </div>
+
+  <nav class="tabbar">
+    <button id="tab-home" class="sel" onclick="showTab('home')"><span class="ic">⌂</span>Home</button>
+    <button id="tab-signal" onclick="showTab('signal')"><span class="ic">📈</span>Signal</button>
+    <button id="tab-devices" onclick="showTab('devices')"><span class="ic">📱</span>Devices</button>
+    <button id="tab-sms" onclick="showTab('sms')"><span class="ic">💬</span>SMS</button>
+    <button id="tab-more" onclick="showTab('more')"><span class="ic">☰</span>More</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+<script src="core.js"></script>
+<script>
+'use strict';
+var C = window.RCCore;
+var state = {
+  model: 'zte', ip: '', username: 'admin', demo: false, tab: 'home',
+  pollTimer: null, lastData: null, diag: [], busy: false,
+  dashState: null, dashDiag: [], dashBusy: false, prevTraffic: null,
+  speedTimer: null, speedBusy: false, speedState: null, speedFailures: 0,
+  lastGood: {}, staleAge: {},
+  history: { down: [], up: [], rsrp: [], sinr: [] }, wifiAps: [],
+  alertToastShown: false
+};
+var LTE_BANDS = [1,3,5,7,8,20,28,38,40,41];
+var NR_BANDS = [1,3,28,41,77,78];
+
+/* ---------- bridge ---------- */
+var httpSeq = 0, httpWaiters = {};
+window.__httpCb = function (id, status, body, errorKind, cookieNames, metaJson) {
+  var w = httpWaiters[id]; if (!w) return; delete httpWaiters[id];
+  var cookies = []; try { cookies = JSON.parse(cookieNames || '[]'); } catch (e) {}
+  var meta = {}; try { meta = JSON.parse(metaJson || '{}'); } catch (e) {}
+  w({ status: status, body: body || '', error: errorKind || '', cookies: cookies, meta: meta });
+};
+function http(method, path, body, headers) {
+  return new Promise(function (resolve) {
+    if (!window.Android) { resolve({ status: 0, body: '', error: 'noapp', cookies: [], meta: {} }); return; }
+    var id = 'h' + (++httpSeq);
+    httpWaiters[id] = resolve;
+    Android.http(id, method, state.ip, path,
+      body === null || body === undefined ? '__NONE__' : body,
+      headers ? JSON.stringify(headers) : '');
+    setTimeout(function () {
+      if (httpWaiters[id]) { delete httpWaiters[id];
+        resolve({ status: 0, body: '', error: 'timeout', cookies: [], meta: {} }); }
+    }, 20000);
+  });
+}
+function prefGet(k) { try { return window.Android ? Android.prefGet(k) : (localStorage.getItem(k) || ''); } catch (e) { return ''; } }
+function prefSet(k, v) { try { if (window.Android) Android.prefSet(k, v); else localStorage.setItem(k, v); } catch (e) {} }
+function sha256(t) { return Android.sha256(t); }
+function md5(t) { return Android.md5(t); }
+function b64(t) { return btoa(unescape(encodeURIComponent(t))); }
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s === null || s === undefined ? '' : s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function na(v) { return (v === null || v === undefined || v === '') ? 'পাওয়া যায়নি' : v; }
+
+function toast(msg, ms) {
+  $('toastRoot').innerHTML = '<div class="toast">' + esc(msg) + '</div>';
+  setTimeout(function () { $('toastRoot').innerHTML = ''; }, ms || 3600);
+}
+function confirmBox(title, text, okLabel, danger) {
+  return new Promise(function (resolve) {
+    $('modalRoot').innerHTML =
+      '<div class="modal"><div class="box"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
+      '<div class="btns"><button class="btn-cancel" id="mCancel">বাতিল</button>' +
+      '<button class="' + (danger ? 'btn-danger' : 'btn-ok') + '" id="mOk">' + esc(okLabel) + '</button></div></div></div>';
+    $('mCancel').onclick = function () { $('modalRoot').innerHTML = ''; resolve(false); };
+    $('mOk').onclick = function () { $('modalRoot').innerHTML = ''; resolve(true); };
+  });
+}
+function showDiag() {
+  var all = state.diag.slice();
+  if (state.dashDiag && state.dashDiag.length) {
+    all.push('--- Dashboard data (শুধু key-এর নাম, value নেই) ---');
+    all = all.concat(state.dashDiag);
+  }
+  var lines = all.join('\n') || 'কোনো তথ্য নেই';
+  $('modalRoot').innerHTML =
+    '<div class="modal"><div class="box"><h3>সমস্যার তথ্য</h3>' +
+    '<p>এই screen-এর screenshot পাঠালে সমস্যা বুঝতে সুবিধা হবে। এখানে password নেই।</p>' +
+    '<pre class="diag">' + esc(lines) + '</pre>' +
+    '<div class="btns"><button class="btn-ok" onclick="document.getElementById(\'modalRoot\').innerHTML=\'\'">বন্ধ করুন</button></div></div></div>';
+}
+function diag(step, detail) {
+  state.diag.push(step + ': ' + detail);
+  if (state.diag.length > 40) state.diag.shift();
+}
+window.__back = function () {
+  if ($('modalRoot').innerHTML) { $('modalRoot').innerHTML = ''; return true; }
+  if (!$('appView').classList.contains('hidden')) { doLogout(); return true; }
+  return false;
+};
+
+/* ---------- theme / model ---------- */
+function applyTheme(t) { document.body.classList.toggle('light', t === 'light'); }
+function toggleTheme() {
+  var t = document.body.classList.contains('light') ? 'dark' : 'light';
+  applyTheme(t); prefSet('theme', t);
+}
+function selectModel(m) {
+  state.model = m;
+  $('modelZte').classList.toggle('sel', m === 'zte');
+  $('modelHuawei').classList.toggle('sel', m === 'huawei');
+  $('usernameRow').classList.toggle('hidden', m !== 'huawei');
+  $('loginTitle').textContent = m === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2';
+  var savedIp = prefGet('ip_' + m);
+  $('routerIp').value = savedIp || (m === 'zte' ? '192.168.0.1' : '192.168.1.1');
+  if (window.Android) {
+    var savedPw = Android.loadPassword(m);
+    $('routerPw').value = savedPw || '';
+    $('rememberPw').checked = !!savedPw;
+  }
+  hideLoginError();
+}
+function hideLoginError() { $('loginError').classList.add('hidden'); }
+function loginError(msg) {
+  var e = $('loginError');
+  e.innerHTML = esc(msg) + '<br><button onclick="showDiag()">সমস্যার তথ্য দেখুন</button>';
+  e.classList.remove('hidden');
+}
+function netErrorText(err) {
+  if (err === 'timeout') return 'Router সাড়া দিচ্ছে না (timeout)। Phone router-এর Wi-Fi-তে আছে কিনা আর IP ঠিক আছে কিনা দেখুন।';
+  if (err === 'unreachable') return 'Router পাওয়া যাচ্ছে না। Phone অবশ্যই ওই router-এর Wi-Fi-তে connect থাকতে হবে, আর IP ঠিক থাকতে হবে।';
+  if (err === 'noapp') return 'এটা browser-এ খোলা হয়েছে — আসল router-এ connect করতে app-টা install করে খুলুন। Demo দেখতে পারেন।';
+  return 'Connect করা যায়নি। Phone router-এর Wi-Fi-তে আছে কিনা দেখুন।';
+}
+
+/* ---------- login ---------- */
+async function doLogin() {
+  if (state.busy) return;
+  var ip = $('routerIp').value.trim();
+  var pw = $('routerPw').value;
+  if (!/^[0-9a-zA-Z.\-]+$/.test(ip)) { loginError('Router IP ঠিকমতো লিখুন, যেমন 192.168.0.1'); return; }
+  if (!pw) { loginError('Password দিন।'); return; }
+  state.ip = ip; state.username = $('username').value.trim() || 'admin';
+  state.demo = false; state.diag = [];
+  diag('Router', state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2');
+  diag('IP', ip);
+  diag('App version', '1.6');
+  hideLoginError();
+  var btn = $('connectBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Connect হচ্ছে...';
+  state.busy = true;
+  try {
+    if (window.Android) Android.resetSession();
+    var ok = state.model === 'zte' ? await zteLogin(pw) : await huaweiLogin(pw);
+    if (ok) {
+      prefSet('model', state.model); prefSet('ip_' + state.model, ip);
+      prefSet('username', state.username);
+      if (window.Android) {
+        if ($('rememberPw').checked) Android.savePassword(state.model, pw);
+        else Android.clearPassword(state.model);
+      }
+      enterApp();
+    }
+  } finally {
+    state.busy = false; btn.disabled = false; btn.textContent = 'Connect';
+  }
+}
+
+async function zteGet(cmds, opts) {
+  var path = '/goform/goform_get_cmd_process?isTest=false' +
+    (opts && opts.single ? '' : '&multi_data=1') + '&cmd=' + cmds +
+    '&_=' + Date.now();
+  var r = await http('GET', path, null, C.zteAjaxHeaders(state.ip));
+  if (r.error) return { error: r.error, status: r.status, data: {}, raw: r };
+  var parsed = C.parseJsonTolerant(r.body);
+  if (!parsed.ok) return { error: 'badjson', status: r.status, data: {}, raw: r };
+  return { error: '', status: r.status, data: parsed.data, raw: r };
+}
+/* v1.1: robust first contact. v1.0 failed here on Mojahid's router
+   ("badjson") before any password was sent. Now: load / first like a
+   browser (session cookie), then several READ-ONLY goform attempts with
+   browser AJAX headers, tolerant JSON parsing, and safe per-attempt
+   diagnostics. No password is involved in any of this. */
+async function zteFirstContact() {
+  var merged = {};
+  var home = await http('GET', '/', null,
+    { 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8' });
+  diag('ZTE home page', C.diagAttemptLine('GET /', home).replace('GET /: ', ''));
+  var attempts = C.zteFirstContactAttempts(Date.now());
+  var lastError = home.error || '';
+  for (var i = 0; i < attempts.length; i++) {
+    var r = await http('GET', attempts[i].path, null, C.zteAjaxHeaders(state.ip));
+    diag('ZTE চেষ্টা ' + (i + 1) + ' (' + attempts[i].label + ')',
+      C.diagAttemptLine(attempts[i].label, r).replace(attempts[i].label + ': ', ''));
+    if (r.error) { lastError = r.error; continue; }
+    var parsed = C.parseJsonTolerant(r.body);
+    if (!parsed.ok) { lastError = 'badjson'; continue; }
+    Object.assign(merged, parsed.data);
+    lastError = '';
+    /* Enough to log in with the exact right variant: stop early. */
+    if (C.str(merged.LD) && C.str(merged.WEB_ATTR_IF_SUPPORT_SHA256)) break;
+    /* LD known but flag still unknown after the flag attempts: proceed,
+       login plan will try variants in order (max 3 POSTs). */
+    if (C.str(merged.LD) && i >= 2) break;
+  }
+  return { data: merged, error: C.str(merged.LD) ? '' : lastError };
+}
+async function zteLogin(pw) {
+  var pre = await zteFirstContact();
+  var support = C.str(pre.data.WEB_ATTR_IF_SUPPORT_SHA256);
+  var ld = C.str(pre.data.LD);
+  diag('LD token', ld ? 'পাওয়া গেছে' : 'পাওয়া যায়নি');
+  diag('Login পদ্ধতি (firmware)', support || 'জানা নেই');
+  if (!ld && (pre.error === 'unreachable' || pre.error === 'timeout' || pre.error === 'noapp')) {
+    loginError(netErrorText(pre.error)); return false;
+  }
+  var variants = C.zteLoginPlan(support, !!ld);
+  for (var i = 0; i < variants.length; i++) {
+    var encoded = C.ztePassword(pw, ld, variants[i], sha256, b64);
+    var headers = C.zteAjaxHeaders(state.ip);
+    headers['Origin'] = 'http://' + state.ip;
+    var r = await http('POST', '/goform/goform_set_cmd_process',
+      'isTest=false&goformId=LOGIN&password=' + encodeURIComponent(encoded), headers);
+    var label = 'Login চেষ্টা ' + (i + 1) + ' (' + C.zteVariantLabel(variants[i]) + ')';
+    diag(label, C.diagAttemptLine(label, r).replace(label + ': ', ''));
+    if (r.error) { loginError(netErrorText(r.error)); return false; }
+    var parsed = C.parseJsonTolerant(r.body);
+    var result = parsed.ok ? C.str(parsed.data.result) : '';
+    diag('Login result code', result || '(খালি/JSON না)');
+    if (result === '0') {
+      var check = await zteGet('loginfo,network_type');
+      diag('Login যাচাই', check.error
+        ? ('তথ্য আনা যায়নি (' + check.error + '), তবু login সফল ধরা হলো')
+        : ('loginfo=' + (C.str(check.data.loginfo) || '(খালি)')));
+      return true;
+    }
+    /* A fresh LD token is needed for the next variant (read-only GET). */
+    if (i + 1 < variants.length && ld) {
+      var again = await zteGet('LD');
+      diag('নতুন LD', C.str(again.data.LD) ? 'পাওয়া গেছে' : 'পাওয়া যায়নি');
+      if (C.str(again.data.LD)) ld = C.str(again.data.LD);
+    }
+  }
+  loginError('Login হয়নি। Password ভুল হতে পারে, অথবা browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করে আবার চেষ্টা করুন (ZTE-তে একসাথে একটাই login থাকে)। বারবার ভুল password দিলে router কিছুক্ষণের জন্য login বন্ধ করে দিতে পারে। নিচের "সমস্যার তথ্য" screenshot পাঠালে কারণ বোঝা যাবে।');
+  return false;
+}
+
+async function huaweiLogin(pw) {
+  /* Exactly ONE login attempt per tap — Huawei ONTs lock after failures. */
+  var tok = await http('POST', '/asp/GetRandCount.asp', '');
+  diag('Huawei token ধাপ', C.diagAttemptLine('token', tok).replace('token: ', ''));
+  if (tok.error) { loginError(netErrorText(tok.error)); return false; }
+  var token = C.str(tok.body).replace(/^\uFEFF/, '');
+  if (!token || token.length > 200) {
+    diag('Huawei token', 'পাওয়া যায়নি / অচেনা উত্তর');
+    loginError('Huawei router থেকে login token পাওয়া যায়নি। IP ঠিক আছে কিনা দেখুন — এই model-এ IP সাধারণত 192.168.1.1 বা 192.168.100.1 হয়।');
+    return false;
+  }
+  var body = C.huaweiLoginBody(state.username, pw, token, b64);
+  var r = await http('POST', '/login.cgi', body,
+    { 'Cookie': 'Cookie=body:Language:english:id=-1' });
+  diag('Huawei login ধাপ', C.diagAttemptLine('login', r).replace('login: ', ''));
+  if (r.error) { loginError(netErrorText(r.error)); return false; }
+  var looksOk = (r.status === 200 || r.status === 302) &&
+    r.cookies.indexOf('Cookie') >= 0 &&
+    !/login\.asp|UserName|PassWord/i.test(r.body.slice(0, 4000));
+  if (!looksOk) {
+    loginError('Huawei login হয়নি। Username/password ভুল হতে পারে। বারবার চেষ্টা করবেন না — কয়েকবার ভুল হলে router কিছুক্ষণ login বন্ধ করে দেয়। একটু অপেক্ষা করে সঠিক password দিয়ে একবার চেষ্টা করুন।');
+    return false;
+  }
+  return true;
+}
+
+/* ---------- app shell ---------- */
+function enterApp() {
+  $('loginView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('demoBanner').classList.toggle('hidden', !state.demo);
+  $('aboutModel').textContent = (state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2') +
+    (state.demo ? ' (Demo)' : ' • ' + state.ip);
+  $('sw-zte').classList.toggle('sel', state.model === 'zte');
+  $('sw-huawei').classList.toggle('sel', state.model === 'huawei');
+  $('zteNetworkTools').classList.toggle('hidden', state.model !== 'zte');
+  $('zteSystemTools').classList.toggle('hidden', state.model !== 'zte' || state.demo);
+  $('huaweiNetworkNote').classList.toggle('hidden', state.model !== 'huawei');
+  $('huaweiQaNote').classList.toggle('hidden', state.model === 'zte');
+  $('dataToggleTitle').textContent = state.model === 'zte' ? 'Mobile data' : 'Internet';
+  var hw = state.model === 'huawei' && !state.demo;
+  $('dataSwitch').disabled = hw;
+  $('qaData').classList.toggle('disabled', hw);
+  $('qaReboot').classList.toggle('disabled', hw);
+  $('qaPreset').classList.toggle('disabled', hw);
+  $('limitGB').value = prefGet('dataLimitGB') || '';
+  $('alertPct').value = prefGet('dataAlertPct') || '80';
+  buildBandGrids();
+  showTab('home');
+  refreshAll();
+  startPolling();
+}
+function doLogout() {
+  stopPolling();
+  if (window.Android) Android.resetSession();
+  state.demo = false;
+  state.history = { down: [], up: [], rsrp: [], sinr: [] };
+  state.dashState = null; state.dashDiag = []; state.prevTraffic = null;
+  state.speedState = null; state.speedFailures = 0;
+  state.lastGood = {}; state.staleAge = {};
+  state.wifiAps = [];
+  state.alertToastShown = false;
+  $('appView').classList.add('hidden');
+  $('loginView').classList.remove('hidden');
+  selectModel(state.model);
+}
+/* Router switcher pills: go to login for the other model (IP/username
+   prefilled, password only if he opted to remember it). We never claim
+   both routers are connected — only the logged-in one is. */
+function switchRouter(m) {
+  if (m === state.model && !state.demo) { toast('এই router-এই login করা আছে।'); return; }
+  doLogout();
+  selectModel(m);
+  toast(m === 'zte' ? 'ZTE MC801A-তে login করুন।' : 'Huawei DG8245W2-তে login করুন।');
+}
+var TAB_TITLES = { home: 'Home', signal: 'Signal', devices: 'Devices', sms: 'SMS', more: 'More' };
+function showTab(tab) {
+  state.tab = tab;
+  ['home', 'signal', 'devices', 'sms', 'more'].forEach(function (t) {
+    $('page-' + t).classList.toggle('hidden', t !== tab);
+    $('tab-' + t).classList.toggle('sel', t === tab);
+  });
+  $('pageTitle').textContent = TAB_TITLES[tab] || 'Home';
+  if (tab === 'devices') loadDevices();
+  if (tab === 'sms') loadSms();
+  if (tab === 'more') loadMore();
+  window.scrollTo(0, 0);
+}
+function startPolling() {
+  stopPolling();
+  state.pollTimer = setInterval(function () {
+    if (document.hidden || state.demo) return;
+    if ((state.tab === 'home' || state.tab === 'signal') && state.model === 'zte') loadDashboard();
+  }, 4000);
+  scheduleSpeedPoll(300);
+}
+function stopPolling() {
+  if (state.pollTimer) clearInterval(state.pollTimer); state.pollTimer = null;
+  if (state.speedTimer) clearTimeout(state.speedTimer); state.speedTimer = null;
+}
+/* v1.5 fast speed meter: ONE tiny request (throughput + session byte
+   counters only) about every 1 s, sequential, with failure backoff.
+   Full dashboard stays on its 4 s small-batch poll. Pauses when the
+   app is hidden, in demo, on Huawei, or on other tabs. */
+function scheduleSpeedPoll(delay) {
+  if (state.speedTimer) clearTimeout(state.speedTimer);
+  state.speedTimer = setTimeout(loadSpeed, delay);
+}
+async function loadSpeed() {
+  if (!C.shouldSpeedPoll({ hidden: document.hidden, demo: state.demo,
+        model: state.model, tab: state.tab })) {
+    scheduleSpeedPoll(1000); return;
+  }
+  if (state.speedBusy) { scheduleSpeedPoll(500); return; }
+  state.speedBusy = true;
+  try {
+    var r = await zteGet(C.SPEED_CMDS, { single: false });
+    if (r.error) {
+      state.speedFailures++;
+      scheduleSpeedPoll(C.speedPollDelay(state.speedFailures));
+      return;
+    }
+    state.speedFailures = 0;
+    var res = C.speedSample(state.speedState, C.parseSpeedSample(r.data), Date.now());
+    state.speedState = res.state;
+    if (res.downMbps !== null || res.upMbps !== null) {
+      var d = state.lastData || {};
+      if (res.downMbps !== null) d.downMbps = res.downMbps;
+      if (res.upMbps !== null) d.upMbps = res.upMbps;
+      state.lastData = d;
+      /* keep last-good fresh so speed never falls back to -- */
+      var lg = C.applyLastGood(state.lastGood,
+        { downMbps: d.downMbps, upMbps: d.upMbps }, Date.now());
+      state.lastGood = lg.cache;
+      state.history.down = C.pushHistory(state.history.down, res.downMbps, 40);
+      state.history.up = C.pushHistory(state.history.up, res.upMbps, 40);
+      $('downVal').textContent = C.formatSpeed(res.downMbps) || '--';
+      $('upVal').textContent = C.formatSpeed(res.upMbps) || '--';
+      $('sparkDown').setAttribute('points', C.sparklinePoints(state.history.down, 140, 34, 2));
+      $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
+    }
+    scheduleSpeedPoll(C.speedPollDelay(0));
+  } finally {
+    state.speedBusy = false;
+  }
+}
+function manualRefresh() { state.forceSlow = true; refreshAll(); toast('Refresh হচ্ছে...', 1500); }
+function refreshAll() {
+  if (state.model === 'zte' || state.demo) loadDashboard();
+  else loadHuaweiStatus();
+  if (state.tab === 'devices') loadDevices();
+  if (state.tab === 'sms') loadSms();
+  if (state.tab === 'more') loadMore();
+}
+
+function demoGuard() {
+  if (state.demo) { toast('Demo mode-এ এটা কাজ করবে না। আসল router-এ login করুন।'); return true; }
+  return false;
+}
+
+/* ---------- dashboard ---------- */
+/* v1.3: small related batches + individual fallback (core.js
+   fetchZteDashboard). v1.1's two big batches returned only
+   signalbar/network_type/network_provider/ppp_status on Mojahid's
+   firmware — every other field empty — although his old app shows
+   them all. Login flow is untouched. */
+async function loadDashboard() {
+  if (state.demo) { renderDashboard(demoDashboard()); return; }
+  if (state.dashBusy) return;
+  state.dashBusy = true;
+  try {
+    var forceSlow = !!state.forceSlow;
+    state.forceSlow = false;
+    var res = await C.fetchZteDashboard(
+      function (cmds, opts) { return zteGet(cmds, opts); },
+      state.dashState, Date.now(), forceSlow);
+    state.dashState = res.state;
+    state.dashDiag = res.diag;
+    if (!res.anyData && res.lastError) { markOffline(); return; }
+    var d = C.parseZteDashboard(res.data);
+    var now = Date.now();
+    /* v1.5: seed the 1 s speed engine with dashboard counters so the
+       first fast tick already has a baseline. Speed display itself is
+       owned by loadSpeed(); dashboard speed values only fill the
+       last-good cache until the first fast tick lands. */
+    if (!state.speedState && (d.sessionDown !== null || d.sessionUp !== null)) {
+      state.speedState = { rxBytes: d.sessionDown, txBytes: d.sessionUp,
+        ts: now, downEma: null, upEma: null };
+    }
+    if (state.lastData && state.speedState &&
+        (state.speedState.downEma !== null || state.speedState.upEma !== null)) {
+      /* don't let the slower dashboard poll overwrite fresher speed */
+      d.downMbps = state.lastData.downMbps;
+      d.upMbps = state.lastData.upMbps;
+    }
+    /* v1.5 never-blank: empty fields keep their last good value. */
+    var lg = C.applyLastGood(state.lastGood, d, now);
+    state.lastGood = lg.cache;
+    state.staleAge = lg.staleAge;
+    d = lg.data;
+    state.lastData = d;
+    renderDashboard(d);
+  } finally {
+    state.dashBusy = false;
+  }
+}
+function markOffline() {
+  $('subTitle').textContent = (state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2') +
+    ' • Offline';
+  $('lastUpdate').textContent = 'Router-এর সাথে যোগাযোগ হচ্ছে না। Wi-Fi connection দেখুন।';
+}
+function renderDashboard(d) {
+  state.lastData = d;
+  if (!state.demo) {
+    /* speed history is pushed by the 1 s speed poll, not here */
+    state.history.rsrp = C.pushHistory(state.history.rsrp, d.rsrp, 40);
+    state.history.sinr = C.pushHistory(state.history.sinr, d.sinr, 40);
+  }
+  var modelName = state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2';
+  $('subTitle').textContent = modelName + ' • ' +
+    (state.demo ? 'Demo' : (d.online ? 'Online' : 'Offline'));
+  /* signal card */
+  var topParts = [d.networkType, d.band, d.operator].filter(Boolean);
+  $('sigTopLine').textContent = topParts.length ? topParts.join(' · ') : 'তথ্য পাওয়া যায়নি';
+  var q = C.signalQuality(d.rsrp);
+  var pct = C.signalPercent(d.rsrp);
+  $('quality').textContent = d.rsrp === null
+    ? (state.model === 'huawei' && !state.demo ? 'শুধু তথ্য দেখা যাবে' : 'Signal জানা নেই')
+    : q.label + ' signal';
+  $('signalCard').className = 'card signalcard ' + q.cls;
+  $('signalPct').textContent = pct === null ? '--%' : pct + '%';
+  $('ringFg').style.strokeDashoffset = String(245 - 245 * (pct === null ? 0 : pct) / 100);
+  var cellParts = [];
+  if (d.cellId) cellParts.push('Cell ' + d.cellId);
+  if (d.pci) cellParts.push('PCI ' + d.pci);
+  if (d.tempC !== null) cellParts.push('🌡 ' + Math.round(d.tempC) + '°C');
+  $('cellLine').textContent = cellParts.join(' · ');
+  var barsHtml = '';
+  var barN = d.signalBar === null ? 0 : Math.max(0, Math.min(5, Math.round(d.signalBar)));
+  for (var i = 1; i <= 5; i++)
+    barsHtml += '<i class="' + (i <= barN ? 'on' : '') + '" style="height:' + (6 + i * 3) + 'px"></i>';
+  $('bars').innerHTML = barsHtml;
+  $('barLabel').textContent = d.signalBar === null ? '' : barN + ' / 5 bars';
+  $('sinrVal').textContent = d.sinr === null ? 'পাওয়া যায়নি' : d.sinr.toFixed(1) + ' dB';
+  $('rsrpChip').textContent = d.rsrp === null ? 'পাওয়া যায়নি' : Math.round(d.rsrp) + ' dBm';
+  $('rsrqVal').textContent = d.rsrq === null ? 'পাওয়া যায়নি' : Math.round(d.rsrq) + ' dB';
+  /* speed + sparklines */
+  $('downVal').textContent = C.formatSpeed(d.downMbps) || '--';
+  $('upVal').textContent = C.formatSpeed(d.upMbps) || '--';
+  $('sparkDown').setAttribute('points', C.sparklinePoints(state.history.down, 140, 34, 2));
+  $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
+  /* quick actions */
+  $('dataSwitch').checked = !!d.dataOn;
+  $('dataState').textContent = state.model === 'huawei' && !state.demo
+    ? (d.online ? 'Login হয়েছে' : 'তথ্য আনা যায়নি')
+    : (d.online ? 'On — internet চালু' : 'Off — internet বন্ধ');
+  $('dataState').className = 's' + (d.online ? ' on' : '');
+  if (d.tempC !== null) {
+    $('tempChip').textContent = '🌡 ' + Math.round(d.tempC) + '°C';
+    $('tempChip').classList.remove('hidden');
+  } else $('tempChip').classList.add('hidden');
+  /* data card */
+  var prog = C.dataProgress(d.monthBytes, prefGet('dataLimitGB'), prefGet('dataAlertPct'));
+  var monthTxt = C.formatBytes(d.monthBytes);
+  $('dataLimitLabel').textContent = prog.limitGB
+    ? (monthTxt || '--') + ' / ' + prog.limitGB + ' GB'
+    : (monthTxt ? 'ব্যবহার: ' + monthTxt : '');
+  var fill = $('dataProgressFill');
+  fill.style.width = prog.pct === null ? '0%' : Math.min(100, prog.pct) + '%';
+  fill.className = prog.alertReached ? 'alert' : '';
+  var sub = [];
+  if (d.monthDown !== null) sub.push('↓ ' + C.formatBytes(d.monthDown));
+  if (d.monthUp !== null) sub.push('↑ ' + C.formatBytes(d.monthUp));
+  if (d.sessionBytes !== null) sub.push('এই session: ' + C.formatBytes(d.sessionBytes));
+  if (prog.limitGB) sub.push('alert ' + prog.alertPct + '%-এ');
+  $('dataSub').innerHTML = sub.length ? esc(sub.join('  ·  '))
+    : 'Data ব্যবহারের তথ্য পাওয়া যায়নি।';
+  var alertNote = $('dataAlertNote');
+  if (prog.overLimit) {
+    alertNote.textContent = '⚠️ মাসের data limit শেষ হয়ে গেছে!';
+    alertNote.classList.remove('hidden');
+  } else if (prog.alertReached) {
+    alertNote.textContent = '⚠️ Data ব্যবহার ' + Math.round(prog.pct) + '% হয়ে গেছে — সাবধান!';
+    alertNote.classList.remove('hidden');
+  } else alertNote.classList.add('hidden');
+  if (prog.alertReached && !state.alertToastShown && !state.demo) {
+    state.alertToastShown = true;
+    toast('⚠️ মাসের data ব্যবহার ' + Math.round(prog.pct) + '% হয়ে গেছে।', 5200);
+  }
+  /* signal tab */
+  $('graphRsrp').setAttribute('points', C.sparklinePoints(state.history.rsrp, 320, 110, 4));
+  $('graphSinr').setAttribute('points', C.sparklinePoints(state.history.sinr, 320, 110, 4));
+  $('sigQuality').textContent = pct === null ? 'জানা নেই' : q.label + ' (' + pct + '%)';
+  $('sigRsrp').textContent = d.rsrp === null ? 'পাওয়া যায়নি' : Math.round(d.rsrp) + ' dBm';
+  $('sigSinr').textContent = d.sinr === null ? 'পাওয়া যায়নি' : d.sinr.toFixed(1) + ' dB';
+  $('sigRsrq').textContent = d.rsrq === null ? 'পাওয়া যায়নি' : Math.round(d.rsrq) + ' dB';
+  $('sigNet').textContent = na(d.networkType);
+  $('sigOperator').textContent = na(d.operator);
+  $('sigBand').textContent = na(d.band);
+  $('sigCa').textContent = d.ca
+    ? d.ca + (d.caPcell ? ' (B' + d.caPcell + (d.caScell ? ' + B' + d.caScell : '') + ')' : '')
+    : 'পাওয়া যায়নি';
+  $('sigCell').textContent = (d.cellId || d.pci || d.earfcn)
+    ? [d.cellId ? 'Cell ' + d.cellId : '', d.pci ? 'PCI ' + d.pci : '',
+       d.earfcn ? 'EARFCN ' + d.earfcn : ''].filter(Boolean).join(' • ')
+    : 'পাওয়া যায়নি';
+  $('sigTemp').textContent = d.tempC === null ? 'পাওয়া যায়নি' : Math.round(d.tempC) + '°C';
+  $('sigWanIp').textContent = na(d.wanIp);
+  $('sigApn').textContent = na(d.apn);
+  $('sigSta').textContent = d.staNum === null ? 'পাওয়া যায়নি' : d.staNum + ' টি';
+  /* more tab */
+  $('apnVal').textContent = na(d.apn);
+  $('netType2').textContent = na(d.networkType);
+  $('bandVal2').textContent = na(d.band);
+  var staleMs = C.staleAgeFor(state.staleAge,
+    ['rsrp', 'rsrq', 'sinr', 'band', 'downMbps', 'upMbps']);
+  $('lastUpdate').textContent = 'শেষ update: ' + new Date().toLocaleTimeString() +
+    (staleMs > 30000
+      ? ' • কিছু তথ্য আগের (' + Math.round(staleMs / 1000) + ' সেকেন্ড আগের)'
+      : '');
+  if (!state.demo && d.monthBytes !== null) {
+    var today = new Date().toISOString().slice(0, 10);
+    if (state.usageRecorded !== today + ':' + d.monthBytes) {
+      state.usageRecorded = today + ':' + d.monthBytes;
+      var hist = [];
+      try { hist = JSON.parse(prefGet('usageHistory') || '[]'); } catch (e) {}
+      prefSet('usageHistory', JSON.stringify(C.mergeUsageHistory(hist, today, d.monthBytes)));
+    }
+  }
+}
+
+/* ---------- ZTE writes ---------- */
+async function zteAd() {
+  var r = await zteGet('wa_inner_version,cr_version,RD');
+  return C.zteAdToken(r.data.wa_inner_version, r.data.cr_version, r.data.RD, md5);
+}
+async function zteSet(params) {
+  var ad = await zteAd();
+  var body = 'isTest=false&AD=' + encodeURIComponent(ad);
+  Object.keys(params).forEach(function (k) {
+    body += '&' + k + '=' + encodeURIComponent(params[k]);
+  });
+  var headers = C.zteAjaxHeaders(state.ip);
+  headers['Origin'] = 'http://' + state.ip;
+  var r = await http('POST', '/goform/goform_set_cmd_process', body, headers);
+  if (r.error) return { ok: false, error: r.error };
+  var parsed = C.parseJsonTolerant(r.body);
+  var result = parsed.ok ? C.str(parsed.data.result) : '';
+  return { ok: result === '0' || result === 'success', result: result, status: r.status };
+}
+async function onDataToggle(el) {
+  if (demoGuard() || state.model !== 'zte') { el.checked = !el.checked; return; }
+  var turnOn = el.checked;
+  var ok = await confirmBox(turnOn ? 'Mobile data চালু করবেন?' : 'Mobile data বন্ধ করবেন?',
+    turnOn ? 'Router আবার internet-এ connect হবে।' :
+      'Internet বন্ধ হয়ে যাবে। Wi-Fi থাকবে, কিন্তু internet চলবে না। আবার চালু করতে এই switch-ই ব্যবহার করুন।',
+    turnOn ? 'চালু করুন' : 'বন্ধ করুন', !turnOn);
+  if (!ok) { el.checked = !turnOn; return; }
+  var r = await zteSet({ goformId: turnOn ? 'CONNECT_NETWORK' : 'DISCONNECT_NETWORK' });
+  toast(r.ok ? (turnOn ? 'Mobile data চালু করা হচ্ছে...' : 'Mobile data বন্ধ করা হচ্ছে...')
+             : 'কাজটা হয়নি। এই firmware-এ এই option নাও থাকতে পারে।');
+  setTimeout(loadDashboard, 2500);
+}
+async function onReboot() {
+  if (demoGuard()) return;
+  if (state.model !== 'zte') {
+    toast('Huawei-র Reboot এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।'); return;
+  }
+  var ok = await confirmBox('Router Reboot করবেন?',
+    'Router বন্ধ হয়ে আবার চালু হবে। ১–২ মিনিট internet থাকবে না, সব device disconnect হবে।',
+    'হ্যাঁ, Reboot করুন', true);
+  if (!ok) return;
+  var r = await zteSet({ goformId: 'REBOOT_DEVICE' });
+  toast(r.ok ? 'Router reboot হচ্ছে। ১–২ মিনিট অপেক্ষা করুন।'
+             : 'Reboot command পাঠানো যায়নি।');
+  if (r.ok) setTimeout(doLogout, 3000);
+}
+async function setBearer(value, label) {
+  if (demoGuard()) return;
+  var ok = await confirmBox('Network mode বদলাবেন?',
+    'নতুন mode: ' + label + '। বদলানোর সময় internet কিছুক্ষণ বন্ধ থাকতে পারে।',
+    'হ্যাঁ, বদলান', false);
+  if (!ok) return;
+  var r = await zteSet({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: value });
+  toast(r.ok ? 'Network mode বদলানো হয়েছে: ' + label
+             : 'এই firmware-এ এই option-টা কাজ করেনি।');
+  setTimeout(loadDashboard, 3000);
+}
+function buildBandGrids() {
+  $('lteBands').innerHTML = LTE_BANDS.map(function (b) {
+    return '<label><input type="checkbox" class="lteBand" value="' + b + '"> B' + b + '</label>';
+  }).join('');
+  $('nrBands').innerHTML = NR_BANDS.map(function (b) {
+    return '<label><input type="checkbox" class="nrBand" value="' + b + '"> n' + b + '</label>';
+  }).join('');
+}
+function checkedBands(cls) {
+  return Array.prototype.slice.call(document.querySelectorAll('.' + cls + ':checked'))
+    .map(function (x) { return parseInt(x.value, 10); });
+}
+async function applyLteBandList(bands, auto, skipConfirm) {
+  if (!skipConfirm) {
+    var ok = await confirmBox(auto ? 'সব 4G band চালু করবেন?' : '4G band lock করবেন?',
+      auto ? 'Router আবার সব band নিজে বেছে নেবে (স্বাভাবিক অবস্থা)।'
+           : 'শুধু এই band চলবে: ' + bands.map(function (b) { return 'B' + b; }).join(', ') +
+             '। ভুল হলে internet বন্ধ হয়ে যেতে পারে। সমস্যা হলে Preset থেকে “Auto” চাপলেই ঠিক হবে।',
+      'হ্যাঁ, প্রয়োগ করুন', !auto);
+    if (!ok) return false;
+  }
+  var r = await zteSet({ goformId: 'BAND_SELECT', is_gw_band: '0', gw_band_mask: '0',
+    is_lte_band: '1', lte_band_mask: C.lteBandMask(bands) });
+  toast(r.ok ? '4G band setting পাঠানো হয়েছে।' : 'এই firmware-এ band lock কাজ করেনি।');
+  setTimeout(loadDashboard, 3000);
+  return r.ok;
+}
+async function applyNrBandList(bands, auto, skipConfirm) {
+  if (!skipConfirm) {
+    var ok = await confirmBox(auto ? 'সব 5G band চালু করবেন?' : '5G band lock করবেন?',
+      auto ? 'Router আবার সব 5G band নিজে বেছে নেবে (স্বাভাবিক অবস্থা)।'
+           : 'শুধু এই 5G band চলবে: ' + bands.map(function (b) { return 'n' + b; }).join(', ') +
+             '। ভুল হলে 5G বন্ধ হয়ে যেতে পারে। সমস্যা হলে Preset থেকে “Auto” চাপলেই ঠিক হবে।',
+      'হ্যাঁ, প্রয়োগ করুন', !auto);
+    if (!ok) return false;
+  }
+  var r = await zteSet({ goformId: 'WAN_PERFORM_NR5G_BAND_LOCK',
+    nr5g_band_mask: C.nrBandMask(bands) });
+  toast(r.ok ? '5G band setting পাঠানো হয়েছে।' : 'এই firmware-এ 5G band lock কাজ করেনি।');
+  setTimeout(loadDashboard, 3000);
+  return r.ok;
+}
+async function applyLteBands(auto) {
+  if (demoGuard()) return;
+  var bands = auto ? LTE_BANDS : checkedBands('lteBand');
+  if (!bands.length) { toast('আগে অন্তত একটা band বেছে নিন।'); return; }
+  await applyLteBandList(bands, auto, false);
+}
+async function applyNrBands(auto) {
+  if (demoGuard()) return;
+  var bands = auto ? NR_BANDS : checkedBands('nrBand');
+  if (!bands.length) { toast('আগে অন্তত একটা band বেছে নিন।'); return; }
+  await applyNrBandList(bands, auto, false);
+}
+
+/* ---------- Preset (speed / band) ---------- */
+function openPreset() {
+  if (state.model === 'huawei' && !state.demo) {
+    toast('Huawei-তে Preset এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।'); return;
+  }
+  $('modalRoot').innerHTML =
+    '<div class="modal"><div class="box"><h3>🎚 Preset — Speed / Band</h3>' +
+    '<p>একটা বেছে নিন। প্রয়োগের আগে আবার জিজ্ঞেস করা হবে, নিজে নিজে কিছু বদলাবে না।</p>' +
+    '<div class="presetlist">' +
+    '<button onclick="presetAction(\'auto\')">Auto (সব ঠিক আগের মতো)<small>সব band + 5G/4G নিজে বেছে নেবে — সমস্যা হলে এটাই চাপুন</small></button>' +
+    '<button onclick="presetAction(\'5gfirst\')">5G আগে চেষ্টা<small>5G পেলে 5G, না পেলে 4G (Auto mode)</small></button>' +
+    '<button onclick="presetAction(\'4gonly\')">শুধু 4G<small>5G বন্ধ, শুধু 4G চলবে</small></button>' +
+    '<button onclick="presetAction(\'5gonly\')">শুধু 5G<small>5G না পেলে internet বন্ধ থাকতে পারে</small></button>' +
+    '<button onclick="presetAction(\'b3\')">4G Band 3 lock<small>শুধু B3 — ভুল হলে internet বন্ধ হতে পারে</small></button>' +
+    '<button onclick="presetAction(\'b13\')">4G Band 1 + 3 lock<small>শুধু B1 আর B3</small></button>' +
+    '<button onclick="presetAction(\'b378\')">4G Band 3 + 7 + 28 lock<small>শুধু B3, B7 আর B28</small></button>' +
+    '<button onclick="presetAction(\'n78\')">5G Band n78 lock<small>শুধু n78 — ভুল হলে 5G বন্ধ হতে পারে</small></button>' +
+    '</div><div class="btns"><button class="btn-cancel" ' +
+    'onclick="document.getElementById(\'modalRoot\').innerHTML=\'\'">বাতিল</button></div></div></div>';
+}
+async function presetAction(kind) {
+  $('modalRoot').innerHTML = '';
+  if (demoGuard()) return;
+  if (kind === 'auto') {
+    var ok = await confirmBox('Auto preset প্রয়োগ করবেন?',
+      'Network mode Auto হবে আর সব 4G/5G band আবার চালু হবে (স্বাভাবিক অবস্থা)। ' +
+      'বদলানোর সময় internet কিছুক্ষণ বন্ধ থাকতে পারে।', 'হ্যাঁ, Auto করুন', false);
+    if (!ok) return;
+    await zteSet({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: 'WL_AND_5G' });
+    await applyLteBandList(LTE_BANDS, true, true);
+    await applyNrBandList(NR_BANDS, true, true);
+    toast('Auto preset পাঠানো হয়েছে।');
+  } else if (kind === '5gfirst') {
+    await setBearer('WL_AND_5G', '5G আগে (Auto)');
+  } else if (kind === '4gonly') {
+    await setBearer('Only_LTE', 'শুধু 4G');
+  } else if (kind === '5gonly') {
+    await setBearer('Only_5G', 'শুধু 5G');
+  } else if (kind === 'b3') {
+    await applyLteBandList([3], false, false);
+  } else if (kind === 'b13') {
+    await applyLteBandList([1, 3], false, false);
+  } else if (kind === 'b378') {
+    await applyLteBandList([3, 7, 28], false, false);
+  } else if (kind === 'n78') {
+    await applyNrBandList([78], false, false);
+  }
+}
+
+/* ---------- Wi-Fi QR (generated locally, contains Wi-Fi password) ---------- */
+async function openWifiQr() {
+  var aps = state.wifiAps || [];
+  if (!aps.length && !state.demo && state.model === 'zte') {
+    toast('Wi-Fi তথ্য আনা হচ্ছে...', 1500);
+    await loadWifiData();
+    aps = state.wifiAps || [];
+  }
+  if (state.demo && !aps.length) aps = demoWifi();
+  var first = aps[0] || { ssid: '', auth: 'WPA2PSK', wifiPassword: '' };
+  var options = aps.map(function (ap, i) {
+    return '<option value="' + i + '">' + esc(ap.ssid) + ' (' + esc(ap.band || '') + ')</option>';
+  }).join('');
+  $('modalRoot').innerHTML =
+    '<div class="modal"><div class="box"><h3>▦ Wi-Fi QR</h3>' +
+    '<p>এই QR scan করলেই Wi-Fi-তে connect হওয়া যাবে। ' +
+    '<b>সাবধান: QR-এর ভিতরে Wi-Fi password থাকে</b> — যাকে বিশ্বাস করেন শুধু তাকেই দেখান।</p>' +
+    (state.demo ? '<p><b>Demo:</b> এটা নমুনা Wi-Fi-এর QR।</p>' : '') +
+    (aps.length ? '<label class="flabel">Wi-Fi বেছে নিন</label>' +
+      '<select class="finput" id="qrApSelect" onchange="qrApChanged()">' + options + '</select>' : '') +
+    '<label class="flabel">Wi-Fi নাম (SSID)</label>' +
+    '<input class="finput" id="qrSsid" value="' + esc(first.ssid || '') + '">' +
+    '<label class="flabel">Wi-Fi password</label>' +
+    '<input class="finput" id="qrPw" type="text" autocomplete="off" value="' +
+      esc(first.wifiPassword || '') + '" placeholder="Password লিখুন (খালি = open Wi-Fi)">' +
+    '<div id="qrOut"></div>' +
+    '<div class="btns"><button class="btn-cancel" ' +
+    'onclick="document.getElementById(\'modalRoot\').innerHTML=\'\'">বন্ধ করুন</button>' +
+    '<button class="btn-ok" onclick="makeWifiQr()">QR বানান</button></div></div></div>';
+  $('qrSsid').value = first.ssid || '';
+  $('qrPw').value = first.wifiPassword || '';
+  if (first.ssid) makeWifiQr();
+}
+function qrApChanged() {
+  var ap = (state.wifiAps || [])[parseInt($('qrApSelect').value, 10)];
+  if (!ap) return;
+  $('qrSsid').value = ap.ssid || '';
+  $('qrPw').value = ap.wifiPassword || '';
+  makeWifiQr();
+}
+function makeWifiQr() {
+  var ssid = $('qrSsid').value.trim();
+  var pw = $('qrPw').value;
+  var out = $('qrOut');
+  if (!ssid) { out.innerHTML = '<p class="muted center">আগে Wi-Fi নাম লিখুন।</p>'; return; }
+  var payload = C.wifiQrPayload(ssid, pw, 'WPA');
+  var qr = C.qrMatrix(payload);
+  if (!qr) {
+    out.innerHTML = '<p class="muted center">নাম/password অনেক লম্বা, QR বানানো গেল না।</p>';
+    return;
+  }
+  var quiet = 2, total = qr.size + quiet * 2, rects = '';
+  for (var r = 0; r < qr.size; r++) {
+    var runStart = -1;
+    for (var c = 0; c <= qr.size; c++) {
+      var dark = c < qr.size && qr.modules[r][c];
+      if (dark && runStart < 0) runStart = c;
+      if (!dark && runStart >= 0) {
+        rects += '<rect x="' + (runStart + quiet) + '" y="' + (r + quiet) +
+          '" width="' + (c - runStart) + '" height="1"/>';
+        runStart = -1;
+      }
+    }
+  }
+  out.innerHTML = '<div class="qrbox"><svg viewBox="0 0 ' + total + ' ' + total + '" ' +
+    'role="img" aria-label="Wi-Fi QR code"><rect width="' + total + '" height="' + total +
+    '" fill="#fff"/><g fill="#000">' + rects + '</g></svg></div>' +
+    '<p class="center muted">' + esc(ssid) + ' — camera দিয়ে scan করুন</p>';
+}
+
+/* ---------- SMS (v1.4: multi-strategy read + documented writes) ---------- */
+var smsCache = [];
+function toggleSmsSend() { $('smsSendBox').classList.toggle('hidden'); }
+async function loadSms() {
+  var list = $('smsList');
+  if (state.demo) { smsCache = demoSms(); renderSms(smsCache, null); return; }
+  if (state.model === 'huawei') {
+    list.innerHTML = '<div class="card">Huawei router-এ SMS এই version-এ দেখা যাবে না ' +
+      '(যাচাই বাকি)। ZTE-তে SMS দেখা যাবে।</div>';
+    return;
+  }
+  list.innerHTML = '<div class="card muted">SMS আনা হচ্ছে... (কয়েকভাবে চেষ্টা করা হচ্ছে)</div>';
+  /* 1) capacity: which store holds messages (documented on MC801A) */
+  var cap = null;
+  var capR = await zteGet('sms_capacity_info', { single: true });
+  if (!capR.error) {
+    cap = C.parseSmsCapacity(capR.data);
+    diag('SMS capacity key', C.keySummary(capR.data));
+  } else diag('SMS capacity', 'ব্যর্থ (' + capR.error + ')');
+  var unreadR = await zteGet('sms_unread_num,sms_dev_unread_num,sms_sim_unread_num');
+  var unread = unreadR.error ? null :
+    C.parseSmsCapacity(unreadR.data).unread;
+  if (unread !== null) $('smsUnreadBadge').innerHTML =
+    unread > 0 ? '<span class="badge">' + unread + ' নতুন</span>' : '';
+  /* 2) read strategies in sequence until messages parse */
+  var strategies = C.smsStrategies();
+  var found = null, anyShape = false, lastError = '';
+  for (var i = 0; i < strategies.length; i++) {
+    var r = await http('GET', strategies[i].path + '&_=' + Date.now(),
+      null, C.zteAjaxHeaders(state.ip));
+    if (r.error) { lastError = r.error;
+      diag('SMS ' + strategies[i].label, 'ব্যর্থ (' + r.error + ')'); continue; }
+    var parsed = C.parseJsonTolerant(r.body);
+    var messages = parsed.ok ? C.parseZteSms(parsed.data) : null;
+    diag('SMS ' + strategies[i].label,
+      'HTTP ' + r.status + ' key: ' + (parsed.ok ? C.keySummary(parsed.data) : 'JSON না') +
+      ' | message: ' + (messages === null ? 'shape নেই' : messages.length + 'টি'));
+    if (messages !== null) {
+      anyShape = true;
+      if (messages.length) { found = messages; break; }
+    }
+  }
+  if (found) { smsCache = found; renderSms(found, cap); return; }
+  if (anyShape) { smsCache = []; renderSms([], cap); return; }
+  list.innerHTML = '<div class="card">SMS আনা যায়নি। ' +
+    (lastError ? esc(netErrorText(lastError)) :
+      'Router সাড়া দিয়েছে কিন্তু SMS-এর তথ্য এই app পড়তে পারেনি। ' +
+      'More → “সমস্যার তথ্য”-এর screenshot পাঠালে কারণ বোঝা যাবে।') + '</div>';
+}
+function renderSms(messages, cap) {
+  var list = $('smsList');
+  var head = '';
+  if (cap && (cap.nvReceived !== null || cap.simReceived !== null)) {
+    head = '<div class="card"><div class="kv"><span class="k">Router memory-তে SMS</span>' +
+      '<span class="v">' + na(cap.nvReceived) + 'টি</span></div>' +
+      '<div class="kv"><span class="k">SIM-এ SMS</span><span class="v">' +
+      na(cap.simReceived) + 'টি</span></div></div>';
+  }
+  if (!messages.length) {
+    list.innerHTML = head + '<div class="card">কোনো SMS পাওয়া যায়নি। ' +
+      'Router-এর নিজের page-এ SMS দেখা গেলে More → “সমস্যার তথ্য”-এর screenshot পাঠান।</div>';
+    return;
+  }
+  list.innerHTML = head + messages.map(function (m, i) {
+    return '<div class="card smscard"><div class="from">' +
+      '<span class="num">' + esc(m.number || 'নম্বর জানা নেই') +
+      (m.unread ? '<span class="unread">নতুন</span>' : '') +
+      (m.sent ? '<span class="unread" style="background:#2979ff">পাঠানো</span>' : '') +
+      '</span><span class="date">' + esc(m.date || '') + '</span></div>' +
+      '<div class="body">' + esc(m.text) + '</div>' +
+      (state.demo ? '' : '<div class="btnrow">' +
+        (m.unread ? '<button class="smallbtn" onclick="markSmsRead(' + i + ')">পড়া হয়েছে</button>' : '') +
+        '<button class="smallbtn" onclick="deleteSms(' + i + ')">🗑 মুছে ফেলুন</button></div>') +
+      '</div>';
+  }).join('');
+}
+async function sendSms() {
+  if (demoGuard()) return;
+  var to = $('smsTo').value.trim(), text = $('smsText').value.trim();
+  if (!/^[+0-9]{5,15}$/.test(to)) { toast('নম্বর ঠিকমতো লিখুন।'); return; }
+  if (!text) { toast('Message লিখুন।'); return; }
+  var ok = await confirmBox('SMS পাঠাবেন?',
+    to + ' নম্বরে SMS যাবে। SIM-এর balance থেকে টাকা কাটতে পারে।', 'হ্যাঁ, পাঠান', false);
+  if (!ok) return;
+  var r = await zteSet(C.smsSendParams(to, text));
+  toast(r.ok ? 'SMS পাঠানো হয়েছে।' :
+    'SMS পাঠানো যায়নি। এই firmware-এ এই option নাও থাকতে পারে।', 4500);
+  if (r.ok) { $('smsText').value = ''; setTimeout(loadSms, 2000); }
+}
+async function deleteSms(i) {
+  if (demoGuard()) return;
+  var m = smsCache[i]; if (!m || !m.id) { toast('এই SMS মোছা যাবে না।'); return; }
+  var ok = await confirmBox('SMS মুছে ফেলবেন?',
+    'মুছে ফেললে এই SMS আর ফেরত আনা যাবে না।', 'হ্যাঁ, মুছুন', true);
+  if (!ok) return;
+  var r = await zteSet(C.smsDeleteParams(m.id));
+  toast(r.ok ? 'SMS মুছে ফেলা হয়েছে।' : 'SMS মোছা যায়নি।');
+  if (r.ok) setTimeout(loadSms, 1200);
+}
+async function markSmsRead(i) {
+  if (demoGuard()) return;
+  var m = smsCache[i]; if (!m || !m.id) return;
+  var r = await zteSet(C.smsMarkReadParams(m.id));
+  toast(r.ok ? 'পড়া হয়েছে বলে mark করা হয়েছে।' : 'Mark করা যায়নি।');
+  if (r.ok) setTimeout(loadSms, 1200);
+}
+async function loadPhonebook() {
+  var box = $('phonebookList');
+  if (state.demo) {
+    box.innerHTML = '<div class="card"><b>📒 Phonebook (Demo)</b>' +
+      '<div class="kv"><span class="k">Demo Contact</span><span class="v">01xxxxxxxxx</span></div></div>';
+    return;
+  }
+  if (state.model !== 'zte') { toast('Huawei-তে Phonebook দেখা যাবে না।'); return; }
+  box.innerHTML = '<div class="card muted">Phonebook আনা হচ্ছে...</div>';
+  var stores = [2, 1];
+  for (var i = 0; i < stores.length; i++) {
+    var path = '/goform/goform_get_cmd_process?isTest=false&mem_store=' + stores[i] +
+      '&cmd=pbm_data_total&page=0&data_per_page=2000&orderBy=name&isAsc=true&_=' + Date.now();
+    var r = await http('GET', path, null, C.zteAjaxHeaders(state.ip));
+    if (r.error) continue;
+    var parsed = C.parseJsonTolerant(r.body);
+    var contacts = parsed.ok ? C.parsePhonebook(parsed.data) : null;
+    diag('Phonebook mem_store=' + stores[i],
+      'key: ' + (parsed.ok ? C.keySummary(parsed.data) : 'JSON না') +
+      ' | contact: ' + (contacts === null ? 'shape নেই' : contacts.length + 'টি'));
+    if (contacts && contacts.length) {
+      box.innerHTML = '<div class="card"><b>📒 Phonebook</b>' + contacts.map(function (c) {
+        return '<div class="kv"><span class="k">' + esc(c.name || 'নাম নেই') +
+          '</span><span class="v">' + esc(c.number || '') + '</span></div>';
+      }).join('') + '</div>';
+      return;
+    }
+  }
+  box.innerHTML = '<div class="card">Phonebook-এ কোনো contact পাওয়া যায়নি, ' +
+    'অথবা এই firmware-এ Phonebook নেই।</div>';
+}
+
+/* ---------- data limit settings ---------- */
+function saveDataLimit() {
+  var limit = $('limitGB').value.trim();
+  var alert = $('alertPct').value.trim();
+  if (limit && !(parseFloat(limit) > 0)) { toast('Limit ঠিকমতো লিখুন, যেমন 100'); return; }
+  if (alert && !(parseFloat(alert) > 0 && parseFloat(alert) <= 100)) {
+    toast('Alert 1 থেকে 100-এর মধ্যে লিখুন।'); return;
+  }
+  prefSet('dataLimitGB', limit);
+  prefSet('dataAlertPct', alert || '80');
+  state.alertToastShown = false;
+  toast(limit ? 'Data limit সেভ হয়েছে: ' + limit + ' GB' : 'Data limit বন্ধ করা হয়েছে।');
+  if (state.lastData) renderDashboard(state.lastData);
+}
+
+/* ---------- devices & wifi ---------- */
+async function loadDevices() {
+  var list = $('deviceList');
+  if (state.demo) { renderDevices(demoDevices(), null); return; }
+  if (state.model === 'huawei') { renderHuaweiDevices(); return; }
+  list.innerHTML = '<div class="card muted">তথ্য আনা হচ্ছে... (কয়েকভাবে চেষ্টা করা হচ্ছে)</div>';
+  var strategies = C.deviceStrategies();
+  var found = null, lastError = '';
+  for (var i = 0; i < strategies.length; i++) {
+    var r = await zteGet(strategies[i].cmds, { single: strategies[i].single });
+    if (r.error) { lastError = r.error;
+      diag('Devices ' + strategies[i].label, 'ব্যর্থ (' + r.error + ')'); continue; }
+    var devices = C.parseZteDevices(r.data);
+    diag('Devices ' + strategies[i].label,
+      'key: ' + C.keySummary(r.data) + ' | device: ' + devices.length + 'টি');
+    if (devices.length) { found = devices; break; }
+  }
+  /* Fallback: per-AP station counts (queryAccessPointInfo) so he at
+     least sees how many devices are on each Wi-Fi. */
+  var apCounts = null;
+  if (!found) {
+    await loadWifiData();
+    if (state.wifiAps && state.wifiAps.length)
+      apCounts = state.wifiAps.map(function (ap) {
+        return { ssid: ap.ssid, band: ap.band, stations: ap.stations };
+      });
+    var staR = await zteGet('wifi_access_sta_num,wifi_chip1_ssid1_access_sta_num,wifi_chip2_ssid1_access_sta_num');
+    if (!staR.error) diag('Devices station-count key', C.keySummary(staR.data));
+  }
+  if (!found && lastError && !apCounts) {
+    list.innerHTML = '<div class="card">তথ্য আনা যায়নি। ' + esc(netErrorText(lastError)) + '</div>';
+    return;
+  }
+  renderDevices(found || [], apCounts);
+}
+function renderDevices(devices, apCounts) {
+  var list = $('deviceList');
+  var head = '';
+  if (apCounts && apCounts.length) {
+    head = '<div class="card"><b>Wi-Fi অনুযায়ী connected device</b>' +
+      apCounts.map(function (a) {
+        return '<div class="kv"><span class="k">' + esc(a.ssid) + ' (' + esc(a.band || '') +
+          ')</span><span class="v">' + (a.stations === null ? 'পাওয়া যায়নি' : a.stations + ' টি') +
+          '</span></div>';
+      }).join('') + '</div>';
+  }
+  if (!devices.length) {
+    list.innerHTML = head + '<div class="card">Device-এর নাম/IP-এর তালিকা এই firmware থেকে আনা যায়নি। ' +
+      'উপরে সংখ্যা দেখা গেলে device connected আছে, শুধু তালিকাটা router দিচ্ছে না। ' +
+      'More → “সমস্যার তথ্য”-এর screenshot পাঠালে কারণ বোঝা যাবে।</div>';
+    return;
+  }
+  list.innerHTML = head + '<p class="muted">' + devices.length + 'টি device পাওয়া গেছে।</p>' +
+    devices.map(function (d) {
+    var mins = d.connectSec === null ? '' :
+      ' • ' + C.formatDuration(d.connectSec) + ' ধরে connected';
+    var type = d.type ? ' • ' + d.type : '';
+    return '<div class="card device"><div class="ava">📱</div><div>' +
+      '<div class="name">' + esc(d.name || 'নাম জানা নেই') + '</div>' +
+      '<div class="meta">' + esc(d.ip || 'IP পাওয়া যায়নি') +
+      (d.mac ? ' • ' + esc(d.mac) : '') + esc(type) + esc(mins) + '</div></div></div>';
+  }).join('');
+}
+async function loadWifiData() {
+  var r = await http('GET', '/goform/goform_get_cmd_process?isTest=false&cmd=queryAccessPointInfo&_=' + Date.now(),
+    null, C.zteAjaxHeaders(state.ip));
+  var aps = [];
+  if (!r.error) { var wp = C.parseJsonTolerant(r.body); if (wp.ok) aps = C.parseZteWifi(wp.data); }
+  if (!aps.length) {
+    var wifiBatches = [
+      { label: 'wifi2g', cmds: ['wifi_chip1_ssid1_ssid',
+        'wifi_chip1_ssid1_auth_mode', 'wifi_chip1_ssid1_switch_onoff',
+        'wifi_chip1_ssid1_access_sta_num'] },
+      { label: 'wifi5g', cmds: ['wifi_chip2_ssid1_ssid',
+        'wifi_chip2_ssid1_auth_mode', 'wifi_chip2_ssid1_switch_onoff',
+        'wifi_chip2_ssid1_access_sta_num'] }
+    ];
+    var fres = await C.fetchZteDashboard(
+      function (cmds, opts) { return zteGet(cmds, opts); },
+      null, Date.now(), true, wifiBatches);
+    fres.diag.forEach(function (line) { diag('Wi-Fi', line); });
+    aps = C.parseZteWifi(fres.data);
+  }
+  state.wifiAps = aps;
+  return aps;
+}
+async function loadWifi() {
+  var list = $('wifiList');
+  if (state.demo) { state.wifiAps = demoWifi(); renderWifi(state.wifiAps); return; }
+  if (state.model === 'huawei') { renderHuaweiWifi(); return; }
+  list.innerHTML = '<div class="card muted">তথ্য আনা হচ্ছে...</div>';
+  renderWifi(await loadWifiData());
+}
+function renderWifi(aps) {
+  var list = $('wifiList');
+  if (!aps.length) {
+    list.innerHTML = '<div class="card">Wi-Fi-এর তথ্য পাওয়া যায়নি।</div>'; return;
+  }
+  list.innerHTML = aps.map(function (ap, i) {
+    var editable = ap.index === 0;
+    return '<div class="card">' +
+      '<div class="kv"><span class="k">Wi-Fi নাম (SSID)</span><span class="v">' + esc(ap.ssid) + '</span></div>' +
+      '<div class="kv"><span class="k">Band</span><span class="v">' + esc(ap.band) + '</span></div>' +
+      '<div class="kv"><span class="k">Security</span><span class="v">' + esc(na(ap.auth)) + '</span></div>' +
+      '<div class="kv"><span class="k">অবস্থা</span><span class="v">' + (ap.on ? 'চালু' : 'বন্ধ') + '</span></div>' +
+      (ap.stations !== null ? '<div class="kv"><span class="k">Connected device</span><span class="v">' + ap.stations + ' টি</span></div>' : '') +
+      (ap.channel ? '<div class="kv"><span class="k">Channel</span><span class="v">' + esc(ap.channel === '0' ? 'Auto' : ap.channel) + '</span></div>' : '') +
+      (ap.bandwidth ? '<div class="kv"><span class="k">Bandwidth</span><span class="v">' + esc(ap.bandwidth) + '</span></div>' : '') +
+      (ap.maxStations !== null && ap.maxStations !== undefined ? '<div class="kv"><span class="k">সর্বোচ্চ device</span><span class="v">' + ap.maxStations + ' টি</span></div>' : '') +
+      (ap.guest ? '<div class="kv"><span class="k">ধরন</span><span class="v">Guest Wi-Fi</span></div>' : '') +
+      (editable ?
+        '<label class="flabel">নতুন Wi-Fi নাম</label>' +
+        '<input class="finput" id="ssid_' + i + '" value="' + esc(ap.ssid) + '">' +
+        '<label class="flabel">নতুন Wi-Fi password (কমপক্ষে ৮ অক্ষর)</label>' +
+        '<input class="finput" id="wifipw_' + i + '" type="password" placeholder="নতুন password লিখুন">' +
+        '<button class="savebtn" onclick="saveWifi(' + i + ',' + ap.chip + ')">Wi-Fi setting সেভ করুন</button>'
+        : '<p class="muted">Guest Wi-Fi — এখান থেকে বদলানো যাবে না।</p>') +
+      '</div>';
+  }).join('');
+}
+async function saveWifi(i, chip) {
+  if (demoGuard()) return;
+  var ssid = $('ssid_' + i).value.trim();
+  var pw = $('wifipw_' + i).value;
+  if (!ssid) { toast('Wi-Fi নাম খালি রাখা যাবে না।'); return; }
+  if (pw.length < 8) { toast('Wi-Fi password কমপক্ষে ৮ অক্ষরের হতে হবে।'); return; }
+  var ok = await confirmBox('Wi-Fi setting বদলাবেন?',
+    'নতুন নাম: ' + ssid + '। সেভ করার সাথে সাথে সব device disconnect হয়ে যাবে। ' +
+    'তারপর নতুন নাম/password দিয়ে আবার Wi-Fi-তে connect করতে হবে। এই phone-টাও disconnect হবে!',
+    'হ্যাঁ, সেভ করুন', true);
+  if (!ok) return;
+  var params = { goformId: 'SET_WIFI_SSID1_SETTINGS', ssid: ssid,
+    security_mode: 'WPA2PSK', cipher: 'CCMP', passphrase: pw,
+    MAX_Access_num: '32', hideSSID: '0' };
+  params['wifi_chip' + (chip + 1) + '_ssid1_ssid'] = ssid;
+  params['wifi_chip' + (chip + 1) + '_ssid1_password_encode'] = b64(pw);
+  var r = await zteSet(params);
+  toast(r.ok ? 'Wi-Fi setting পাঠানো হয়েছে। Device disconnect হলে নতুন নামে আবার connect করুন।'
+             : 'এই firmware-এ Wi-Fi বদলানো কাজ করেনি। Router-এর web page থেকে বদলাতে হবে।', 5200);
+}
+
+
+/* ---------- More tab info sections (v1.4, fetch on open only) ---------- */
+function kvRows(rows) {
+  return '<div class="card">' + rows.map(function (r) {
+    return '<div class="kv"><span class="k">' + esc(r[0]) + '</span>' +
+      '<span class="v">' + esc(na(r[1])) + '</span></div>';
+  }).join('') + '</div>';
+}
+function copyText(text, label) {
+  if (window.Android && Android.copyText) { Android.copyText(text); toast(label + ' copy হয়েছে।'); }
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){toast(label+' copy হয়েছে।');});
+  else toast('Copy করা যায়নি।');
+}
+async function loadMore() {
+  loadWifi();
+  if (state.demo) { renderMoreInfo(demoInfo()); return; }
+  if (state.model === 'huawei') {
+    var note = '<div class="card">Huawei-তে এই তথ্য এই version-এ আনা যায় না (শুধু তথ্য দেখা, যাচাই বাকি)।</div>';
+    $('routerInfo').innerHTML = note; $('wanInfo').innerHTML = note;
+    $('lanInfo').innerHTML = note; $('sysInfo').innerHTML = note;
+    $('fwInfo').innerHTML = note; $('usageInfo').innerHTML = '';
+    return;
+  }
+  var batches = [
+    { label: 'device', cmds: ['wa_inner_version','hardware_version','web_version','build_version_time','imei'] },
+    { label: 'sim', cmds: ['sim_imsi','msisdn','pin_status','simcard_roam','network_provider'] },
+    { label: 'wan', cmds: ['wan_ipaddr','ipv6_wan_ipaddr','pdp_type_ui','opms_wan_mode','wan_apn'] },
+    { label: 'dns', cmds: ['dns_mode','prefer_dns_manual','standby_dns_manual','roam_setting_option','dial_mode'] },
+    { label: 'lan', cmds: ['lan_ipaddr','wlan_mac_address','LocalDomain','dhcp_wan_status'] },
+    { label: 'system', cmds: ['is_night_mode','vpn_conn_status','new_version_state','current_upgrade_state','modem_main_state'] },
+    { label: 'data', cmds: ['data_volume_limit_switch','data_volume_limit_size','realtime_time','monthly_time','sms_unread_num'] }
+  ];
+  var res = await C.fetchZteDashboard(
+    function (cmds, opts) { return zteGet(cmds, opts); },
+    null, Date.now(), true, batches);
+  res.diag.forEach(function (line) { diag('More তথ্য', line); });
+  var upg = await zteGet('upgrade_result', { single: true });
+  if (!upg.error) res.data.upgrade_result = upg.data.upgrade_result;
+  renderMoreInfo(C.parseZteInfo(res.data));
+}
+function renderMoreInfo(info) {
+  var imeiRow = info.imei
+    ? '<div class="kv"><span class="k">IMEI</span><span class="v">' + esc(info.imei) +
+      ' <button class="smallbtn" onclick="copyText(\'' + esc(info.imei) + '\',\'IMEI\')">Copy</button></span></div>'
+    : '<div class="kv"><span class="k">IMEI</span><span class="v">পাওয়া যায়নি</span></div>';
+  $('routerInfo').innerHTML = '<div class="card">' +
+    [['Model', state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2'],
+     ['Firmware', info.firmware], ['Hardware', info.hardware],
+     ['Web version', info.webVersion], ['Build তারিখ', info.buildTime],
+     ['Operator', info.operator], ['SIM নম্বর (MSISDN)', info.msisdn],
+     ['IMSI', info.imsi], ['SIM PIN অবস্থা', info.pinStatus],
+     ['SIM roaming', info.simRoam], ['Modem অবস্থা', info.modemState]]
+     .map(function (r) { return '<div class="kv"><span class="k">' + esc(r[0]) +
+       '</span><span class="v">' + esc(na(r[1])) + '</span></div>'; }).join('') +
+    imeiRow +
+    '<p class="muted">IMEI/IMSI শুধু এই app-এর ভিতরেই দেখা যায়, diagnostics-এ যায় না।</p></div>';
+  $('wanInfo').innerHTML = kvRows([
+    ['WAN IP', info.wanIp], ['IPv6', info.wanIpv6], ['PDP type', info.pdpType],
+    ['WAN mode', info.wanMode], ['APN', info.apn], ['DNS mode', info.dnsMode],
+    ['DNS 1', info.dns1], ['DNS 2', info.dns2],
+    ['Roaming setting', info.roaming], ['Dial mode', info.dialMode]]) +
+    '<p class="muted">APN/DNS বদলানোর command যাচাই করা যায়নি — router-এর web page থেকে বদলান। ভুল APN দিলে internet বন্ধ হয়ে যাবে।</p>';
+  $('lanInfo').innerHTML = kvRows([
+    ['LAN IP', info.lanIp], ['Router MAC', info.wlanMac],
+    ['Local domain', info.localDomain], ['DHCP অবস্থা', info.dhcpStatus]]) +
+    '<p class="muted">DHCP range/lease বদলানোর command যাচাই করা যায়নি — router-এর web page থেকে করুন। Connected device-এর তালিকা Devices tab-এ।</p>';
+  $('fwInfo').innerHTML = '<div class="card"><p class="muted" style="margin:0">' +
+    'Port forwarding, DMZ, UPnP, MAC filter — এগুলো এই model-এ থাকতে পারে, কিন্তু command ' +
+    'নিশ্চিতভাবে যাচাই করা যায়নি বলে app থেকে বদলানো যাবে না। <b>সাবধান:</b> DMZ/port খুললে ' +
+    'বাইরে থেকে আপনার device-এ ঢোকার রাস্তা খুলে যায়। দরকার হলে router-এর web page থেকে সাবধানে করুন।</p>' +
+    '<div class="kv"><span class="k">VPN অবস্থা</span><span class="v">' + esc(na(info.vpnStatus)) + '</span></div></div>';
+  var hist = [];
+  try { hist = JSON.parse(prefGet('usageHistory') || '[]'); } catch (e) {}
+  var histHtml = hist.length > 1
+    ? '<div class="card graphcard"><b>মাসের data ব্যবহার (এই phone-এ সেভ)</b>' +
+      '<svg viewBox="0 0 320 110" preserveAspectRatio="none"><polyline fill="none" stroke="#22d3ee" stroke-width="2.5" points="' +
+      C.sparklinePoints(hist.map(function (h) { return h.bytes / 1073741824; }), 320, 110, 4) +
+      '"/></svg><p class="muted">' + hist.length + ' দিনের তথ্য। সর্বশেষ: ' +
+      esc(C.formatBytes(hist[hist.length - 1].bytes) || '--') + '</p></div>'
+    : '<div class="card muted">Data ব্যবহারের graph কয়েকদিন app ব্যবহার করলেই তৈরি হবে (তথ্য এই phone-এই থাকে)।</div>';
+  $('usageInfo').innerHTML = kvRows([
+    ['এই session-এর সময়', C.formatDuration(info.realtimeTime)],
+    ['এই মাসের online সময়', C.formatDuration(info.monthlyTime)],
+    ['Router-এর data limit', info.dataLimitSwitch === '1'
+      ? ('চালু (' + na(info.dataLimitSize) + ')') : 'বন্ধ/পাওয়া যায়নি'],
+    ['নতুন SMS', info.smsUnread === null ? null : info.smsUnread + 'টি']]) + histHtml;
+  $('sysInfo').innerHTML = kvRows([
+    ['Night mode (LED)', info.nightMode === '1' ? 'চালু' : info.nightMode === '0' ? 'বন্ধ' : info.nightMode],
+    ['Firmware update', info.newVersion], ['Update অবস্থা', info.upgradeState],
+    ['Update result', info.upgradeResult], ['Battery', info.battery]]) +
+    '<div class="btnrow"><button class="pillbtn" onclick="onReboot()">⟳ Reboot</button></div>' +
+    '<p class="muted">Firmware update শুধু দেখা যাবে, app থেকে update করা যাবে না।</p>';
+}
+async function applyCellLock() {
+  if (demoGuard()) return;
+  var pci = $('cellPci').value.trim(), earfcn = $('cellEarfcn').value.trim();
+  if (!/^\d+$/.test(pci) || !/^\d+$/.test(earfcn)) { toast('PCI আর EARFCN সংখ্যায় লিখুন।'); return; }
+  if ($('cellYes').value.trim() !== 'YES') { toast('নিশ্চিত হতে বড় হাতের YES লিখুন।'); return; }
+  var ok = await confirmBox('Cell lock করবেন? (বিপজ্জনক)',
+    'PCI ' + pci + ', EARFCN ' + earfcn + '। Lock খুলতে factory reset পর্যন্ত লাগতে পারে। ' +
+    'এরপর router reboot করতে হবে।', 'হ্যাঁ, lock করুন', true);
+  if (!ok) return;
+  var r = await zteSet(C.cellLockParams(pci, earfcn));
+  toast(r.ok ? 'Cell lock পাঠানো হয়েছে। এখন Reboot করুন।' :
+    'Cell lock কাজ করেনি। এই firmware-এ এই option নাও থাকতে পারে।', 5200);
+}
+function demoInfo() {
+  return { firmware: 'DemoFW 1.0', hardware: 'DemoHW', webVersion: 'DemoWeb',
+    buildTime: '01/01/2026', imei: '000000000000000', imsi: '000000000000000',
+    msisdn: '01xxxxxxxxx', pinStatus: '1', simRoam: 'Home', operator: 'Demo Operator',
+    modemState: 'modem_init_complete', wanIp: '10.0.0.5', wanIpv6: null,
+    pdpType: 'IPv4v6', wanMode: 'LTE_GATEWAY', apn: 'demo.apn', dnsMode: 'auto',
+    dns1: null, dns2: null, roaming: 'off', dialMode: 'auto_dial',
+    lanIp: '192.168.0.1', wlanMac: 'AA:BB:CC:DD:EE:FF', localDomain: null,
+    dhcpStatus: '1', nightMode: '0', vpnStatus: 'disconnected',
+    newVersion: 'version_idle', upgradeState: 'fota_idle', upgradeResult: null,
+    battery: null, smsUnread: 1, dataLimitSwitch: '0', dataLimitSize: null,
+    realtimeTime: 7200, monthlyTime: 864000 };
+}
+
+/* ---------- Huawei status (read-only, best effort) ---------- */
+var huaweiInfo = null;
+async function loadHuaweiStatus() {
+  var pages = ['/html/bbsp/wan/wan.asp', '/html/amp/wlanbasic/WlanBasic.asp',
+               '/html/ssmp/deviceinfo/deviceinfo.asp', '/html/amp/opticinfo/opticinfo.asp'];
+  var merged = { ssids: [], ips: [], macs: [], optical: null, textSample: '' };
+  var got = 0;
+  for (var i = 0; i < pages.length; i++) {
+    var r = await http('GET', pages[i], null);
+    diag('Huawei পেজ ' + pages[i], r.error ? r.error : ('HTTP ' + r.status));
+    if (r.error || r.status !== 200) continue;
+    got++;
+    var info = C.parseHuaweiInfo(r.body);
+    info.ssids.forEach(function (s) { if (merged.ssids.indexOf(s) < 0) merged.ssids.push(s); });
+    info.ips.forEach(function (s) { if (merged.ips.indexOf(s) < 0) merged.ips.push(s); });
+    info.macs.forEach(function (s) { if (merged.macs.indexOf(s) < 0) merged.macs.push(s); });
+    if (!merged.optical && info.optical) merged.optical = info.optical;
+    if (!merged.textSample && info.textSample) merged.textSample = info.textSample;
+  }
+  huaweiInfo = merged;
+  var online = got > 0;
+  renderDashboard({
+    networkType: 'Fiber (ONT)', operator: 'Huawei DG8245W2', signalBar: null,
+    rsrp: null, rsrq: null, sinr: null,
+    band: merged.optical ? 'Optical ' + merged.optical : null,
+    ca: null, caPcell: null, caScell: null, pci: null, earfcn: null, cellId: null,
+    tempC: null, wanIp: merged.ips.length ? merged.ips[0] : null,
+    online: online, dataOn: online, downMbps: null, upMbps: null,
+    sessionBytes: null, sessionDown: null, sessionUp: null,
+    monthBytes: null, monthDown: null, monthUp: null,
+    apn: null, bearer: null, staNum: merged.macs.length || null
+  });
+  $('dataState').textContent = online ? 'Router-এ login হয়েছে' : 'তথ্য আনা যায়নি';
+  $('huaweiRaw').textContent = merged.textSample ||
+    'Router থেকে বাড়তি তথ্য পাওয়া যায়নি। এই firmware-এ পেজগুলো আলাদা হতে পারে।';
+  $('apnVal').textContent = 'পাওয়া যায়নি';
+}
+function renderHuaweiDevices() {
+  if (!huaweiInfo || !huaweiInfo.macs.length) {
+    $('deviceList').innerHTML = '<div class="card">Device-এর তালিকা এই firmware থেকে আনা যায়নি।</div>';
+    return;
+  }
+  renderDevices(huaweiInfo.macs.map(function (m) {
+    return { name: null, ip: null, mac: m, connectSec: null };
+  }));
+}
+function renderHuaweiWifi() {
+  if (!huaweiInfo || !huaweiInfo.ssids.length) {
+    $('wifiList').innerHTML = '<div class="card">Wi-Fi নাম এই firmware থেকে আনা যায়নি।</div>';
+    return;
+  }
+  state.wifiAps = huaweiInfo.ssids.map(function (s) {
+    return { ssid: s, band: '', auth: 'WPA', wifiPassword: '' };
+  });
+  $('wifiList').innerHTML = huaweiInfo.ssids.map(function (s) {
+    return '<div class="card"><div class="kv"><span class="k">Wi-Fi নাম (SSID)</span>' +
+      '<span class="v">' + esc(s) + '</span></div>' +
+      '<p class="muted">Huawei-তে Wi-Fi বদলানো এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।</p></div>';
+  }).join('');
+}
+
+/* ---------- demo ---------- */
+function startDemo() {
+  state.demo = true;
+  /* generic sample series so sparklines/graphs are visible in demo */
+  state.history = {
+    down: [8, 12, 10, 18, 15, 22, 19, 26, 21, 24, 28, 23, 25, 24.6],
+    up: [3, 4, 3.5, 6, 5, 7, 6, 8.5, 7, 8, 9, 7.5, 8.2],
+    rsrp: [-95, -93, -94, -91, -90, -92, -89, -88, -90, -87, -88],
+    sinr: [8, 9, 8.5, 10, 11, 10, 12, 13, 11.5, 12.5]
+  };
+  enterApp();
+  toast('Demo mode চালু — এটা নমুনা data।');
+}
+function demoDashboard() {
+  return { networkType: '4G LTE', operator: 'Demo Operator', signalBar: 4,
+    rsrp: -88, rsrq: -10, sinr: 12.5, band: 'LTE BAND 3', ca: 'ca_activated',
+    caPcell: '3', caScell: '7', pci: '123', earfcn: '1300', cellId: '1234567',
+    tempC: 39, wanIp: '10.0.0.5', online: true, dataOn: true,
+    downMbps: '24.6', upMbps: '8.2',
+    sessionBytes: 1258291200, sessionDown: 1073741824, sessionUp: 184549376,
+    monthBytes: 48318382080, monthDown: 42949672960, monthUp: 5368709120,
+    apn: 'demo.apn', bearer: 'WL_AND_5G', staNum: 3 };
+}
+function demoDevices() {
+  return [
+    { name: 'Demo-Phone', ip: '192.168.0.10', mac: 'AA:BB:CC:DD:EE:01', connectSec: 5400, type: 'Wi-Fi 5 GHz' },
+    { name: 'Demo-TV', ip: '192.168.0.11', mac: 'AA:BB:CC:DD:EE:02', connectSec: 900 },
+    { name: null, ip: '192.168.0.12', mac: 'AA:BB:CC:DD:EE:03', connectSec: 300 }
+  ];
+}
+function demoWifi() {
+  return [
+    { ssid: 'Demo-WiFi', band: '2.4 GHz', chip: 0, index: 0, on: true, auth: 'WPA2PSK', stations: 2, wifiPassword: 'demo1234' },
+    { ssid: 'Demo-WiFi-5G', band: '5 GHz', chip: 1, index: 0, on: true, auth: 'WPA2PSK', stations: 1, wifiPassword: 'demo1234' }
+  ];
+}
+
+function demoSms() {
+  return [
+    { id: '2', number: 'DemoOperator', unread: true, date: '14/12/2026 04:30',
+      text: 'Demo SMS: আপনার data pack-এর মেয়াদ শীঘ্রই শেষ হবে। (এটা নমুনা)' },
+    { id: '1', number: '12345', unread: false, date: '13/12/2026 18:05',
+      text: 'Demo SMS: Balance check সফল হয়েছে। (এটা নমুনা)' }
+  ];
+}
+
+
+/* ---------- GitHub update (v1.6) ---------- */
+var APP_VERSION_CODE = 7;
+var updateWaiters = {}, updateSeq = 0, pendingUpdate = null;
+window.__updateCb = function (id, ok, body, error) {
+  var w = updateWaiters[id]; if (!w) return; delete updateWaiters[id];
+  w({ ok: !!ok, body: body || '', error: error || '' });
+};
+window.__updateProgress = function (pct) {
+  var el = $('updateStatus');
+  if (el) el.textContent = 'Download হচ্ছে... ' + pct + '%';
+};
+function nativeUpdateCall(method, url) {
+  return new Promise(function (resolve) {
+    if (!window.Android || !Android[method]) { resolve({ ok: false, body: '', error: 'noapp' }); return; }
+    var id = 'u' + (++updateSeq);
+    updateWaiters[id] = resolve;
+    Android[method](id, url);
+    setTimeout(function () {
+      if (updateWaiters[id]) { delete updateWaiters[id]; resolve({ ok: false, body: '', error: 'timeout' }); }
+    }, 120000);
+  });
+}
+async function checkUpdate(manual) {
+  if (!window.Android || !Android.fetchUpdateText) {
+    if (manual) toast('Update check শুধু আসল app-এ কাজ করে।');
+    return;
+  }
+  if (!manual && !C.updateCheckDue(parseInt(prefGet('lastUpdateCheck') || '0', 10) || 0, Date.now())) return;
+  var btn = $('updateBtn'), status = $('updateStatus');
+  if (manual && btn) { btn.disabled = true; btn.textContent = 'Check হচ্ছে...'; }
+  var r = await nativeUpdateCall('fetchUpdateText', C.UPDATE_VERSION_URL);
+  if (manual && btn) { btn.disabled = false; btn.innerHTML = '🔄 Update check করুন'; }
+  if (!r.ok) {
+    if (manual) toast('Update check করা যায়নি। Internet আছে কিনা দেখুন।', 5200);
+    return; /* silent fail on auto check; retry next open */
+  }
+  prefSet('lastUpdateCheck', String(Date.now()));
+  var info = C.parseVersionJson(r.body);
+  if (!info) { if (manual) toast('Update-এর তথ্য পড়া যায়নি।'); return; }
+  if (!C.androidUpdateAvailable(info, APP_VERSION_CODE)) {
+    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.6)। ✅';
+    if (manual) toast('আপনার app-ই সর্বশেষ version। ✅');
+    return;
+  }
+  pendingUpdate = info.android;
+  if (status) status.textContent = 'নতুন version v' + info.android.versionName + ' এসেছে!';
+  var ok = await confirmBox('নতুন update এসেছে! 🎉',
+    'Router Control v' + info.android.versionName + '\n' + (info.android.notesBn || '') +
+    '\n\nDownload করে install করবেন? আপনার login/password সেভ থাকবে।',
+    'Download করুন', false);
+  if (!ok) return;
+  if (status) status.textContent = 'Download হচ্ছে... 0%';
+  var d = await nativeUpdateCall('downloadUpdateApk', pendingUpdate.apkUrl);
+  if (!d.ok) {
+    if (status) status.textContent = '';
+    if (d.error === 'permission') {
+      toast('Install করার অনুমতি লাগবে। যে Settings page খুলেছে সেখানে "Allow" চালু করে আবার Update check চাপুন।', 8000);
+    } else {
+      toast('Download হয়নি। Internet দেখে আবার চেষ্টা করুন।', 5200);
+    }
+    return;
+  }
+  if (status) status.textContent = 'Download শেষ। Install-এর page আসছে...';
+  toast('Install চাপুন। শেষ হলে app আবার খুলুন।', 6000);
+}
+
+/* ---------- init ---------- */
+applyTheme(prefGet('theme') || 'dark');
+setTimeout(function () { checkUpdate(false); }, 2500);
+$('username').value = prefGet('username') || 'admin';
+selectModel(prefGet('model') === 'huawei' ? 'huawei' : 'zte');
+if (/[?&]demo=1/.test(location.search)) {
+  startDemo();
+  var tabMatch = location.search.match(/[?&]tab=(home|signal|devices|sms|more)/);
+  if (tabMatch) showTab(tabMatch[1]);
+}
+</script>
+</body>
+</html>
