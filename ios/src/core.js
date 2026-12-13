@@ -204,6 +204,11 @@
                         'profile_name']) || null,
       bearer: firstStr(d, ['bearer_preference', 'BearerPreference',
                            'net_select_mode']) || null,
+      opmsWanMode: firstStr(d, ['opms_wan_mode']) || null,
+      opmsWanAutoMode: firstStr(d, ['opms_wan_auto_mode']) || null,
+      pppoeStatus: firstStr(d, ['pppoe_status']) || null,
+      dhcpWanStatus: firstStr(d, ['dhcp_wan_status']) || null,
+      staticWanStatus: firstStr(d, ['static_wan_status']) || null,
       staNum: sta
     };
   }
@@ -950,6 +955,9 @@
       'monthly_tx_bytes', 'monthly_time'] },
     { label: 'temp', slow: true, cmds: ['pm_sensor_mdm', 'pm_modem_5g',
       'wifi_chip_temp'] },
+    { label: 'ports', slow: true, cmds: ['opms_wan_mode',
+      'opms_wan_auto_mode', 'pppoe_status', 'dhcp_wan_status',
+      'static_wan_status'] },
     { label: 'misc', slow: true, cmds: ['wifi_access_sta_num',
       'bearer_preference', 'wifi_chip1_ssid1_access_sta_num',
       'wifi_chip2_ssid1_access_sta_num'] }
@@ -1136,9 +1144,12 @@
     function counterMbps(prevBytes, bytes) {
       var pb = num(prevBytes), b = num(bytes);
       if (pb === null || b === null || dt === null) return null;
-      if (dt < 0.3 || dt > 2.5) return null;
-      if (b < pb) return null; /* reset / wraparound / new session */
-      return (b - pb) * 8 / dt / 1e6;
+      /* v1.8: dt cap raised (Huawei page fetch can take a few seconds;
+         a counter average over up to 6 s is still honest). */
+      if (dt < 0.3 || dt > 6) return null;
+      var delta = counterDelta(pb, b, sample.wrap32 ? 32 : 0);
+      if (delta === null) return null; /* reset / new session */
+      return delta * 8 / dt / 1e6;
     }
     function reconcile(counter, thrptBps) {
       var rt = num(thrptBps);
@@ -1203,15 +1214,15 @@
      tolerant across firmware variants; unknown shapes degrade to
      "পাওয়া যায়নি", never to invented values. */
   var HUAWEI_PAGES = [
-    { key: 'device', paths: ['/html/ssmp/deviceinfo/deviceinfo.asp', '/deviceinfo.asp', '/index.asp'] },
-    { key: 'wan', paths: ['/html/bbsp/wan/wan.asp', '/html/bbsp/waninfo/waninfo.asp', '/html/status/waninfo.asp'] },
-    { key: 'dsl', paths: ['/html/bbsp/dslinfo/dslinfo.asp', '/html/status/dslinfo.asp', '/html/bbsp/xdsl/xdsl.asp'] },
-    { key: 'optical', paths: ['/html/status/opticinfo.asp', '/html/amp/opticinfo/opticinfo.asp'] },
-    { key: 'wifi', paths: ['/html/amp/wlanbasic/WlanBasic.asp', '/html/bbsp/wlanbasic/wlanbasic.asp', '/html/wlan/wlanbasic.asp'] },
-    { key: 'devices', paths: ['/html/bbsp/userdevinfo/userdevinfo.asp', '/html/status/userdevinfo.asp', '/html/bbsp/dhcpleaseinfo/dhcpleaseinfo.asp'] },
-    { key: 'dhcp', paths: ['/html/bbsp/dhcpserver/dhcpserver.asp', '/html/bbsp/laninfo/laninfo.asp'] },
-    { key: 'eth', paths: ['/html/bbsp/ethinfo/ethinfo.asp', '/html/status/ethinfo.asp'] },
-    { key: 'traffic', paths: ['/html/bbsp/wanstat/wanstat.asp', '/html/status/traffic.asp', '/html/bbsp/statistics/statistics.asp'] }
+    { key: 'device', paths: ['/index.asp', '/html/ssmp/deviceinfo/deviceinfo.asp', '/html/status/deviceinfo.asp', '/deviceinfo.asp'] },
+    { key: 'wan', paths: ['/html/bbsp/wan/wan.asp', '/html/bbsp/waninfo/waninfo.asp', '/html/status/waninfo.asp', '/html/bbsp/waninfo/WanInfo.asp', '/html/status/wan.asp'] },
+    { key: 'dsl', paths: ['/html/bbsp/dslinfo/dslinfo.asp', '/html/bbsp/xdslinfo/xdslinfo.asp', '/html/status/dslinfo.asp', '/html/bbsp/xdsl/xdsl.asp', '/html/bbsp/dsl/dsl.asp'] },
+    { key: 'optical', paths: ['/html/status/opticinfo.asp', '/html/amp/opticinfo/opticinfo.asp', '/html/ssmp/opticinfo/opticinfo.asp'] },
+    { key: 'wifi', paths: ['/html/amp/wlanbasic/WlanBasic.asp', '/html/amp/wlanbasic/wlanbasic.asp', '/html/bbsp/wlanbasic/wlanbasic.asp', '/html/wlan/wlanbasic.asp', '/html/bbsp/wlan/wlan.asp'] },
+    { key: 'devices', paths: ['/html/bbsp/userdevinfo/userdevinfo.asp', '/html/status/userdevinfo.asp', '/html/bbsp/dhcpleaseinfo/dhcpleaseinfo.asp', '/html/bbsp/laninfo/userdevinfo.asp'] },
+    { key: 'dhcp', paths: ['/html/bbsp/dhcpserver/dhcpserver.asp', '/html/bbsp/laninfo/laninfo.asp', '/html/bbsp/dhcp/dhcp.asp'] },
+    { key: 'eth', paths: ['/html/bbsp/ethinfo/ethinfo.asp', '/html/status/ethinfo.asp', '/html/bbsp/eth/eth.asp'] },
+    { key: 'traffic', paths: ['/html/bbsp/wanstat/wanstat.asp', '/html/status/traffic.asp', '/html/bbsp/statistics/statistics.asp', '/html/bbsp/wanstat/WanStat.asp'] }
   ];
   function hwSplitArgs(s) {
     var out = [], cur = '', q = null;
@@ -1231,14 +1242,33 @@
   function parseHuaweiPage(html) {
     var raw = str(html);
     var records = [], m;
-    var re = /new\s+(st[A-Za-z0-9_]+)\s*\(([^)]*)\)/g;
-    while ((m = re.exec(raw)) !== null)
-      records.push({ ctor: m[1], args: hwSplitArgs(m[2]) });
+    /* Balanced-paren scan: constructor args may contain nested () in
+       quoted strings (firmware variants), which a [^)] regex truncates. */
+    var re = /new\s+(st[A-Za-z0-9_]+)\s*\(/g;
+    while ((m = re.exec(raw)) !== null) {
+      var depth = 1, q = null, start = re.lastIndex, j = start;
+      for (; j < raw.length && depth > 0; j++) {
+        var c = raw.charAt(j);
+        if (q) { if (c === '\\') j++; else if (c === q) q = null; }
+        else if (c === '"' || c === "'") q = c;
+        else if (c === '(') depth++;
+        else if (c === ')') depth--;
+      }
+      if (depth === 0)
+        records.push({ ctor: m[1], args: hwSplitArgs(raw.slice(start, j - 1)) });
+      re.lastIndex = Math.max(re.lastIndex, j);
+    }
     var vars = {};
     var vre = /(?:var\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?))\s*;/g;
     while ((m = vre.exec(raw)) !== null) {
       var v = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
       if (!(m[1] in vars)) vars[m[1]] = v;
+    }
+    /* Embedded JSON pairs: "WanIP":"1.2.3.4", "RxPower":-17.3 */
+    var jre = /"([A-Za-z][A-Za-z0-9_]*)"\s*:\s*(?:"([^"]*)"|(-?\d+(?:\.\d+)?))/g;
+    while ((m = jre.exec(raw)) !== null) {
+      var jv = m[2] !== undefined ? m[2] : m[3];
+      if (!(m[1] in vars)) vars[m[1]] = jv;
     }
     /* XML-ish tags <RxPower>-20.1</RxPower> */
     var xre = /<([A-Za-z][A-Za-z0-9_]*)>([^<]{1,80})<\/\1>/g;
@@ -1252,7 +1282,17 @@
       var k = m[1].replace(/\s+/g, ' ').trim();
       if (k && !(k in pairs)) pairs[k] = m[2].replace(/\s+/g, ' ').trim();
     }
-    return { records: records, vars: vars, pairs: pairs, text: text };
+    /* Table rows (cell arrays) for column-table pages such as
+       Eth Port Information / user device list. */
+    var rows = [], trRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi, trM;
+    while ((trM = trRe.exec(raw)) !== null) {
+      var cells = [], cellRe = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi, cellM;
+      while ((cellM = cellRe.exec(trM[1])) !== null)
+        cells.push(stripHtml(cellM[1]));
+      if (cells.length) rows.push(cells);
+    }
+    return { records: records, vars: vars, pairs: pairs, text: text,
+             rows: rows };
   }
   function hwFind(pages, patterns) {
     /* search vars, then pairs, then record args joined, by key pattern */
@@ -1364,7 +1404,12 @@
           : /disconnected|offline/i.test(joined) ? 'Disconnected' : null,
         type: /pppoe/i.test(joined) ? 'PPPoE' : /ipoe|dhcp/i.test(joined) ? 'IPoE/DHCP'
           : /static/i.test(joined) ? 'Static' : null,
-        vlan: (joined.match(/VID[_ ]?(\d+)/i) || [])[1] || null });
+        vlan: (joined.match(/VID[_ ]?(\d+)/i) || [])[1] || null,
+        port: (joined.match(/\bLAN\s*([1-4])\b/i)
+          ? 'LAN' + joined.match(/\bLAN\s*([1-4])\b/i)[1]
+          : (joined.match(/\beth\s*([0-3])\b/i)
+            ? 'LAN' + (parseInt(joined.match(/\beth\s*([0-3])\b/i)[1], 10) + 1)
+            : null)) });
     });
     if (!info.wan.length) {
       var wanIp = hwFind(pages, [/wan.*ip/i, /public\s*ip/i, /external\s*ip/i]);
@@ -1421,16 +1466,89 @@
       lease: hwFind(pages, [/lease/i]),
       lanIp: hwFind(pages, [/lan.*ip/i, /ip\s*address.*lan/i]) || '192.168.1.1'
     };
+    /* Eth Port Information (ethinfo.asp): per port Mode (Full/Half
+       duplex), Speed (10/100/1000 Mbit/s), Link Up/Down, RX/TX bytes
+       + packets. Down ports show '--' for mode/speed. */
     hwRecords(pages, /eth|lanport/i).forEach(function (r) {
       var joined = r.args.join(' ');
-      var speed = (joined.match(/(\d+)\s*(M|G)bps/i) || [])[0] || null;
-      info.eth.push({ name: (joined.match(/LAN\s*\d|GE\s*\d|eth\d/i) || ['LAN'])[0],
-        up: /up|connected|link/i.test(joined) && !/down|disconnected/i.test(joined),
-        speed: speed });
+      var speedM = joined.match(/(10|100|1000)\s*(Mbit\/s|Mbps|M|Gbps)/i);
+      var speed = speedM ? (speedM[1] === '1000' ? '1 Gbps' : speedM[1] + ' Mbps') : null;
+      var duplex = /full/i.test(joined) ? 'Full Duplex'
+        : /half/i.test(joined) ? 'Half Duplex' : null;
+      var up = /\bup\b|connected/i.test(joined) && !/\bdown\b|disconnected/i.test(joined);
+      /* Counter tail is RX bytes, RX packets, TX bytes, TX packets. */
+      var tail = r.args.slice(-4).map(num);
+      var hasTail = tail.length === 4 && tail.every(function (n) { return n !== null; }) &&
+        /up|down/i.test(joined);
+      var nums = r.args.map(num).filter(function (n) { return n !== null && n > 100000; });
+      info.eth.push({ name: (joined.match(/LAN\s*\d|GE\s*\d|eth\d|port\s*\d/i) || ['LAN'])[0]
+          .replace(/\s+/g, '').toUpperCase().replace(/^PORT/, 'LAN'),
+        up: up, speed: up ? speed : null, duplex: up ? duplex : null,
+        rxBytes: hasTail ? tail[0] : (nums.length ? nums[0] : null),
+        rxPackets: hasTail ? tail[1] : null,
+        txBytes: hasTail ? tail[2] : (nums.length > 1 ? nums[1] : null),
+        txPackets: hasTail ? tail[3] : null,
+        wan: /wan|internet|pppoe/i.test(joined) });
     });
-    var rxB = hwFind(pages, [/bytes\s*received/i, /rx\s*bytes/i, /total.*received/i, /down.*bytes/i]);
-    var txB = hwFind(pages, [/bytes\s*sent/i, /tx\s*bytes/i, /total.*sent/i, /up.*bytes/i]);
+    /* Column-table pages (no JS records): Eth Port Information,
+       device list, WAN list, Wi-Fi list rendered as <tr> rows. */
+    pages.forEach(function (pg) {
+      parseEthPortTable(pg.rows).forEach(function (e) {
+        if (!info.eth.some(function (x) { return x.name === e.name; }))
+          info.eth.push(e);
+      });
+      (pg.rows || []).forEach(function (cells) {
+        var joined = cells.join(' ');
+        var macM = joined.match(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/);
+        var ipM = joined.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+        if (macM && ipM && !seenMac[macM[0].toUpperCase()]) {
+          var mac = macM[0].toUpperCase().replace(/-/g, ':');
+          seenMac[mac] = 1;
+          var name = cells.filter(function (c) {
+            return /^[A-Za-z0-9][A-Za-z0-9 _\-\.]{1,40}$/.test(c) &&
+              c !== ipM[0] && c.toUpperCase() !== mac &&
+              !/host|name|mac|ip|interface|online|offline|ethernet|wireless/i.test(c);
+          })[0] || null;
+          info.devices.push({ name: name, ip: ipM[0], mac: mac,
+            connectSec: null,
+            type: /wlan|wifi|wireless|ssid/i.test(joined) ? 'Wi-Fi'
+              : /eth|lan/i.test(joined) ? 'LAN cable' : null,
+            online: !/offline/i.test(joined) });
+        }
+        if (!macM && ipM && /pppoe|ipoe|dhcp|internet|wan/i.test(joined) &&
+            ipM[0] !== '0.0.0.0' &&
+            !info.wan.some(function (w) { return w.ip === ipM[0]; })) {
+          var portM = joined.match(/\bLAN\s*([1-4])\b/i);
+          info.wan.push({ name: (joined.match(/[A-Za-z0-9_]*INTERNET[A-Za-z0-9_]*/i) || ['WAN'])[0],
+            ip: ipM[0],
+            status: /connected/i.test(joined) && !/disconnected/i.test(joined)
+              ? 'Connected' : null,
+            type: /pppoe/i.test(joined) ? 'PPPoE'
+              : /ipoe|dhcp/i.test(joined) ? 'IPoE/DHCP' : null,
+            vlan: (joined.match(/VID[_ ]?(\d+)/i) || [])[1] || null,
+            port: portM ? 'LAN' + portM[1] : null });
+        }
+      });
+    });
+    /* Mark the PPPoE/WAN-bound LAN port for the 🌐 badge. */
+    info.wan.forEach(function (w) {
+      if (w.port) info.eth.forEach(function (e) {
+        if (e.name === w.port) e.wan = true;
+      });
+    });
+    var rxB = hwFind(pages, [/bytes\s*received/i, /rx\s*bytes/i, /total.*received/i, /down.*bytes/i, /receive.*bytes/i]);
+    var txB = hwFind(pages, [/bytes\s*sent/i, /tx\s*bytes/i, /total.*sent/i, /up.*bytes/i, /send.*bytes/i]);
     info.traffic = { rxBytes: num(rxB), txBytes: num(txB) };
+    if (info.traffic.rxBytes === null || info.traffic.txBytes === null) {
+      /* stWanStat-style records: two large counters among the args */
+      hwRecords(pages, /stat|traffic|counter/i).forEach(function (r) {
+        var big = r.args.map(num).filter(function (n) { return n !== null && n > 100000; });
+        if (big.length >= 2 && info.traffic.rxBytes === null) {
+          info.traffic.rxBytes = Math.max(big[0], big[1]);
+          info.traffic.txBytes = Math.min(big[0], big[1]);
+        }
+      });
+    }
     pages.forEach(function (pg) {
       Object.keys(pg.vars).forEach(function (k) {
         if (info.keysFound.indexOf(k) < 0 && info.keysFound.length < 40) info.keysFound.push(k);
@@ -1442,6 +1560,64 @@
     info.online = info.wan.some(function (w) { return w.status === 'Connected' || w.ip; }) ||
       /online/i.test(info.device.ontStatus || '') || pages.length > 0;
     return info;
+  }
+  /* v1.8-local: what did a Huawei page actually return? Safe for
+     diagnostics: format + key/ctor NAMES only, never values. */
+  function classifyHuaweiPage(body) {
+    var raw = str(body);
+    if (!raw.trim()) return 'empty';
+    var hasData = /new\s+st[A-Za-z0-9_]+\s*\(/.test(raw);
+    if (!hasData && /login\.asp|GetRandCount|UserName|PassWord|login\.cgi/i.test(raw))
+      return 'login-page';
+    if (hasData) return 'js-record';
+    if (/^\s*[[{]/.test(raw) || /"[A-Za-z][A-Za-z0-9_]*"\s*:/.test(raw)) return 'json';
+    if (/<\?xml|<[A-Za-z][A-Za-z0-9_]*>[^<]+<\//.test(raw) && !/<html/i.test(raw)) return 'xml';
+    if (/<frameset|<frame\s/i.test(raw)) return 'html-shell';
+    if (/<t[dh][^>]*>/i.test(raw)) return 'table';
+    if (/<html/i.test(raw)) return 'html';
+    return 'unknown';
+  }
+  function huaweiPageDiag(key, path, r) {
+    r = r || {};
+    if (r.error) return key + ' ' + path + ': ' + r.error;
+    var body = str(r.body);
+    var fmt = classifyHuaweiPage(body);
+    var bytes = (r.meta && r.meta.bodyBytes) || body.length;
+    var bucket = bytes === 0 ? '0B' : bytes < 1024 ? '<1KB'
+      : bytes < 10240 ? '1-10KB' : bytes < 51200 ? '10-50KB' : '>50KB';
+    var names = [];
+    if (fmt === 'js-record' || fmt === 'json' || fmt === 'xml' || fmt === 'table') {
+      var pg = parseHuaweiPage(body);
+      pg.records.forEach(function (rec) {
+        if (names.indexOf(rec.ctor) < 0 && names.length < 8) names.push(rec.ctor);
+      });
+      Object.keys(pg.vars).forEach(function (k) {
+        if (names.indexOf(k) < 0 && names.length < 8) names.push(k);
+      });
+    }
+    var redir = (r.meta && r.meta.redirects && r.meta.redirects.length)
+      ? ' redirect:' + r.meta.redirects.join('>') : '';
+    return key + ' ' + path + ': HTTP ' + (r.status || 0) + ' ' + bucket +
+      ' format:' + fmt + (names.length ? ' keys:' + names.join(',') : '') + redir;
+  }
+  /* Honest Huawei hero state: no optical/DSL health and no WAN data
+     means NO percentage — never a fake 100%. */
+  function huaweiCardState(info, d) {
+    info = info || {}; d = d || {};
+    if (info.optical && info.optical.rx !== null && info.optical.rx !== undefined) {
+      var oh = opticalHealth(info.optical.rx);
+      return { pct: oh.pct, cls: oh.cls, quality: 'Fiber signal ' + oh.label, kind: 'optical' };
+    }
+    if ((info.dsl && (info.dsl.snrDown !== null && info.dsl.snrDown !== undefined)) ||
+        (info.dsl && info.dsl.downRate)) {
+      var dh = dslHealth(info.dsl.snrDown);
+      return { pct: dh.pct, cls: dh.cls, quality: 'DSL line ' + dh.label, kind: 'dsl' };
+    }
+    var hasWan = !!(d.wanIp || (info.wan && info.wan.length) ||
+      (info.devices && info.devices.length));
+    if (hasWan)
+      return { pct: null, cls: 'q-mid', quality: 'Internet চালু আছে', kind: 'wan' };
+    return { pct: null, cls: 'q-unknown', quality: 'তথ্য পাওয়া যায়নি', kind: 'none' };
   }
   /* CSRF token embedded in Huawei config pages (input id/name onttoken). */
   function parseHuaweiToken(html) {
@@ -1464,6 +1640,350 @@
   var HUAWEI_REBOOT_PAGES = ['/html/ssmp/devmanage/devicereset.asp',
     '/html/ssmp/devmanage/cmccdevicereset.asp',
     '/html/management/reset.asp', '/html/ssmp/restart/restart.asp'];
+
+
+  /* ---------- v1.8: Huawei data fix, ports, UPnP, Speed Test ---------- */
+
+  /* Byte-counter delta with optional 32-bit wrap (UPnP counters).
+     Reset (small drop) -> null; wrap only when previous was near the
+     32-bit ceiling and the wrapped delta is plausible. */
+  function counterDelta(prev, cur, wrapBits) {
+    var pb = num(prev), b = num(cur);
+    if (pb === null || b === null) return null;
+    if (b >= pb) return b - pb;
+    if (wrapBits === 32 && pb > 4294967296 - 500000000) {
+      var d = (4294967296 - pb) + b;
+      if (d >= 0 && d < 2000000000) return d;
+    }
+    return null;
+  }
+  function counterDeltaMbps(prev, cur, dtSec, wrapBits) {
+    var d = counterDelta(prev, cur, wrapBits), dt = num(dtSec);
+    if (d === null || !dt || dt <= 0) return null;
+    return d * 8 / dt / 1e6;
+  }
+
+  /* Eth Port Information column table:
+     Port | Mode | Speed | Link | RX Bytes | RX Packets | TX Bytes | TX Packets
+     (header wording/order varies; data rows are matched by shape).
+     Accepts raw HTML or pre-parsed rows from parseHuaweiPage. */
+  function parseEthPortTable(input) {
+    var rows = Array.isArray(input) ? input
+      : (parseHuaweiPage(str(input)).rows || []);
+    var out = [];
+    rows.forEach(function (cells) {
+      if (!cells || cells.length < 3) return;
+      var joined = cells.join(' ');
+      var nameM = joined.match(/\b(?:LAN|GE|Port|eth)\s*([1-4])\b/i);
+      if (!nameM) return;
+      if (/^port$/i.test(str(cells[0])) && /mode|speed|link/i.test(joined)) return;
+      var linkM = joined.match(/\b(Up|Down|Connected|Disconnected)\b/i);
+      if (!linkM && !/full|half/i.test(joined)) return;
+      var up = /^(up|connected)$/i.test(linkM ? linkM[1] : '');
+      var speedM = joined.match(/(10|100|1000)\s*(?:Mbit\/s|Mbps|M\b|Gbps)/i) ||
+        joined.match(/\b(1000|100|10)\b/);
+      var speed = null;
+      if (up && speedM) speed = speedM[1] === '1000' ? '1 Gbps' : speedM[1] + ' Mbps';
+      var duplex = !up ? null : /full/i.test(joined) ? 'Full Duplex'
+        : /half/i.test(joined) ? 'Half Duplex' : null;
+      var nums = cells.map(function (c) {
+        var t = str(c).replace(/,/g, '');
+        return /^\d+$/.test(t) ? num(t) : null;
+      }).filter(function (n) { return n !== null; });
+      /* Drop the port number / speed value from the counter tail. */
+      var counters = nums.filter(function (n, i) {
+        return !(i === 0 && n >= 1 && n <= 4);
+      });
+      if (counters.length > 4 && speedM &&
+          counters[0] === num(speedM[1])) counters = counters.slice(1);
+      var tail = counters.slice(-4);
+      out.push({ name: 'LAN' + nameM[1], up: up, speed: speed,
+        duplex: duplex,
+        rxBytes: tail.length >= 1 ? tail[0] : null,
+        rxPackets: tail.length >= 2 ? tail[1] : null,
+        txBytes: tail.length >= 3 ? tail[2] : null,
+        txPackets: tail.length >= 4 ? tail[3] : null,
+        wan: /wan|internet|pppoe/i.test(joined) });
+    });
+    return out;
+  }
+
+  /* Is this response actually data (not a login page / HTML shell /
+     menu frame)? v1.7 accepted the first HTTP 200, so a shell page
+     shadowed every real fallback path. */
+  function huaweiAcceptPage(body) {
+    var fmt = classifyHuaweiPage(body);
+    if (fmt === 'empty' || fmt === 'login-page' || fmt === 'html-shell' ||
+        fmt === 'unknown') return false;
+    var pg = parseHuaweiPage(body);
+    if (pg.records.length) return true;
+    if (parseEthPortTable(pg.rows).length) return true;
+    var varKeys = Object.keys(pg.vars).filter(function (k) {
+      return str(pg.vars[k]) !== '';
+    });
+    if ((fmt === 'json' || fmt === 'xml') && varKeys.length) return true;
+    if (fmt === 'table' && Object.keys(pg.pairs).length >= 2) return true;
+    /* Plain HTML only counts with real data markers + a value. */
+    if (/(rx|tx)\s*power|wan\s*ip|eth\s*port|device\s*type|software\s*version|ssid|dsl\s*(status|mode)|bytes\s*(received|sent)/i.test(pg.text) &&
+        /(-?\d+(\.\d+)?\s*dBm|\b(?:\d{1,3}\.){3}\d{1,3}\b)/.test(pg.text))
+      return true;
+    return false;
+  }
+
+  /* Discover real page paths from the router menu/index links.
+     Only same-router .asp paths; login/logout/set/reset excluded. */
+  function extractHuaweiLinks(html, basePath) {
+    var raw = str(html), out = [], seen = {}, m;
+    var re = /(?:href|src|action)\s*=\s*["']([^"']+)["']|["'](\/?html\/[A-Za-z0-9_\-\/]+\.asp)["']/gi;
+    var baseDir = str(basePath).replace(/[^\/]*$/, '');
+    while ((m = re.exec(raw)) !== null) {
+      var href = str(m[1] || m[2]);
+      if (!href || /^(javascript:|#|mailto:)/i.test(href)) continue;
+      href = href.split('#')[0].split('?')[0];
+      if (/:\/\//.test(href)) {
+        var slash = href.indexOf('/', href.indexOf('://') + 3);
+        href = slash >= 0 ? href.slice(slash) : '/';
+      }
+      if (!/\.asp$/i.test(href)) continue;
+      if (href.charAt(0) !== '/') href = (baseDir || '/') + href;
+      href = href.replace(/\/\.\//g, '/').replace(/\/[^\/]+\/\.\.\//g, '/');
+      if (/login|logout|set\.cgi|reset|reboot/i.test(href)) continue;
+      if (!seen[href]) { seen[href] = 1; out.push(href); }
+    }
+    return out;
+  }
+  var HUAWEI_LINK_HINTS = {
+    device: /deviceinfo|devinfo|systeminfo/i,
+    wan: /waninfo|wan\.asp|wanstat/i,
+    dsl: /dslinfo|xdsl/i,
+    optical: /optic/i,
+    wifi: /wlanbasic|wlan\.asp|wifi/i,
+    devices: /userdevinfo|dhcplease|userdevice/i,
+    dhcp: /dhcpserver|laninfo/i,
+    eth: /ethinfo|ethport|eth\.asp/i,
+    traffic: /wanstat|traffic|statistics/i
+  };
+  function huaweiDiscoveredPaths(links, key) {
+    var hint = HUAWEI_LINK_HINTS[key];
+    if (!hint) return [];
+    return (links || []).filter(function (p) { return hint.test(p); });
+  }
+  /* All/mostly login pages + no data = session expired. */
+  function huaweiSessionExpired(formats) {
+    if (!formats || !formats.length) return false;
+    var login = formats.filter(function (f) { return f === 'login-page'; }).length;
+    return login >= 2 && login >= Math.ceil(formats.length / 2);
+  }
+
+  /* UPnP WANCommonInterfaceConfig (backup speed source, no login).
+     SOAP bodies + response parsers; native side does SSDP + HTTP and
+     only ever talks to the user-entered router host. */
+  function upnpSoapRequest(action) {
+    var a = action === 'GetTotalBytesSent' ? 'GetTotalBytesSent'
+      : 'GetTotalBytesReceived';
+    return '<?xml version="1.0" encoding="utf-8"?>' +
+      '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" ' +
+      's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
+      '<s:Body><u:' + a + ' xmlns:u=' +
+      '"urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1">' +
+      '</u:' + a + '></s:Body></s:Envelope>';
+  }
+  function parseUpnpCounters(xml) {
+    var s = str(xml);
+    var rx = s.match(/NewTotalBytesReceived>\s*(\d+)/);
+    var tx = s.match(/NewTotalBytesSent>\s*(\d+)/);
+    return { rxBytes: rx ? num(rx[1]) : null,
+             txBytes: tx ? num(tx[1]) : null };
+  }
+  function parseUpnpControlUrl(xml) {
+    var s = str(xml);
+    var blocks = s.match(/<service>[\s\S]*?<\/service>/gi) || [];
+    for (var i = 0; i < blocks.length; i++) {
+      if (/WANCommonInterfaceConfig/i.test(blocks[i])) {
+        var m = blocks[i].match(/<controlURL>\s*([^<]+?)\s*<\/controlURL>/i);
+        if (m) return m[1];
+      }
+    }
+    return null;
+  }
+
+  /* ZTE MC801A port mode display (view-only: no documented reversible
+     goform write was found, so the app must NOT fake a mode change).
+     d = parseZteDashboard output (or raw-ish object). */
+  function ztePortInfo(d) {
+    d = d || {};
+    var modeRaw = str(d.opmsWanMode).toLowerCase();
+    var autoRaw = str(d.opmsWanAutoMode).toLowerCase();
+    var pppoeOn = /connected/i.test(str(d.pppoeStatus)) &&
+      !/disconnected/i.test(str(d.pppoeStatus));
+    var dhcpOn = /connected/i.test(str(d.dhcpWanStatus)) &&
+      !/disconnected/i.test(str(d.dhcpWanStatus));
+    var staticOn = /connected/i.test(str(d.staticWanStatus)) &&
+      !/disconnected/i.test(str(d.staticWanStatus));
+    var cableActive = pppoeOn || dhcpOn || staticOn;
+    var mode = 'unknown', modeLabel = 'জানা নেই';
+    if (/bridge/.test(modeRaw)) { mode = 'bridge'; modeLabel = 'Bridge mode'; }
+    else if (/pppoe|dhcp|static|cable|eth|wan/.test(modeRaw) && !/auto/.test(modeRaw)) {
+      mode = 'cable'; modeLabel = 'Cable Broadband (Port 1 = WAN)';
+    } else if (/wireless|lte|5g|mobile|sim|cellular/.test(modeRaw)) {
+      mode = 'wireless'; modeLabel = 'Wireless Broadband (SIM internet)';
+    } else if (/auto/.test(modeRaw) || /auto|1|true|enable/.test(autoRaw)) {
+      if (cableActive) { mode = 'cable'; modeLabel = 'Auto — এখন Cable (Port 1 = WAN)'; }
+      else { mode = 'wireless'; modeLabel = 'Auto — এখন Wireless (SIM internet)'; }
+    } else if (cableActive) {
+      mode = 'cable'; modeLabel = 'Cable Broadband (Port 1 = WAN)';
+    }
+    var wanKind = pppoeOn ? 'PPPoE' : dhcpOn ? 'DHCP' : staticOn ? 'Static IP' : null;
+    var ports;
+    if (mode === 'cable') {
+      ports = [
+        { name: 'Port 1 (LAN1)', role: 'WAN', badge: '🌐 WAN — Internet আসছে',
+          connected: cableActive ? true : null,
+          meta: wanKind ? ('Internet এই port দিয়ে আসছে (' + wanKind + ')')
+                        : 'বাইরের internet এই port দিয়ে আসার কথা' },
+        { name: 'Port 2 (LAN2)', role: 'LAN', badge: 'LAN — ঘরের device',
+          connected: null, meta: 'PC / অন্য router লাগানো যাবে' }
+      ];
+    } else if (mode === 'bridge') {
+      ports = [
+        { name: 'Port 1 (LAN1)', role: 'Bridge', badge: '🌐 Bridge — সরাসরি IP',
+          connected: null, meta: 'এই port-এর device সরাসরি বাইরের IP পায়' },
+        { name: 'Port 2 (LAN2)', role: 'LAN', badge: 'LAN — শুধু router page',
+          connected: null, meta: 'এই port/Wi-Fi-তে internet থাকবে না' }
+      ];
+    } else if (mode === 'wireless') {
+      ports = [
+        { name: 'Port 1 (LAN1)', role: 'LAN', badge: 'LAN — ঘরের device',
+          connected: null, meta: 'Internet আসছে SIM থেকে' },
+        { name: 'Port 2 (LAN2)', role: 'LAN', badge: 'LAN — ঘরের device',
+          connected: null, meta: 'PC / অন্য router লাগানো যাবে' }
+      ];
+    } else {
+      ports = [
+        { name: 'Port 1 (LAN1)', role: null, badge: null, connected: null,
+          meta: 'তথ্য পাওয়া যায়নি' },
+        { name: 'Port 2 (LAN2)', role: null, badge: null, connected: null,
+          meta: 'তথ্য পাওয়া যায়নি' }
+      ];
+    }
+    return { mode: mode, modeLabel: modeLabel, ports: ports,
+             cableActive: cableActive, wanKind: wanKind, writable: false };
+  }
+
+  /* Huawei port cards: DSL (if any) + LAN1-4 always shown; unknown
+     ports are honest "তথ্য পাওয়া যায়নি", never invented Connected. */
+  function huaweiPortCards(info) {
+    info = info || {};
+    var cards = [];
+    if (info.dsl && (info.dsl.status || info.dsl.downRate || info.dsl.snrDown !== null && info.dsl.snrDown !== undefined)) {
+      var dslUp = /up|showtime|connected|sync/i.test(str(info.dsl.status)) ||
+        !!info.dsl.downRate;
+      cards.push({ name: 'DSL / WAN port', up: dslUp,
+        speed: info.dsl.downRate || null, duplex: null,
+        meta: dslUp ? 'Line signal আছে' : 'Line signal নেই',
+        wan: false });
+    }
+    var byName = {};
+    (info.eth || []).forEach(function (e) { byName[e.name] = e; });
+    var anyEth = (info.eth || []).length > 0;
+    for (var i = 1; i <= 4; i++) {
+      var e = byName['LAN' + i];
+      if (e) {
+        cards.push({ name: 'LAN' + i, up: !!e.up, speed: e.speed || null,
+          duplex: e.duplex || null, wan: !!e.wan,
+          meta: e.wan ? 'Internet এই port দিয়েই আসছে'
+            : e.up ? 'Device লাগানো আছে' : 'কিছু লাগানো নেই' });
+      } else {
+        cards.push({ name: 'LAN' + i, up: null, speed: null, duplex: null,
+          wan: false, meta: anyEth ? 'তথ্য পাওয়া যায়নি' : 'তথ্য পাওয়া যায়নি' });
+      }
+    }
+    return cards;
+  }
+
+  /* ---- Speed Test (v1.8) ----
+     Only speed-test traffic leaves the LAN: fixed public endpoints,
+     no router password / personal data is ever sent. */
+  var SPEED_SERVERS = [
+    { id: 'cf-auto', name: 'Cloudflare — Auto (কাছের server)', kind: 'cloudflare',
+      base: 'https://speed.cloudflare.com' },
+    { id: 'cf-dhaka', name: 'Cloudflare — Dhaka (কাছের)', kind: 'cloudflare',
+      base: 'https://speed.cloudflare.com' },
+    { id: 'ls-bangalore', name: 'LibreSpeed — Bangalore, India', kind: 'librespeed',
+      base: 'https://in1.backend.librespeed.org', dl: 'garbage.php',
+      ul: 'empty.php', ping: 'empty.php' },
+    { id: 'ls-singapore', name: 'LibreSpeed — Singapore', kind: 'librespeed',
+      base: 'https://speedtest.dsgroupmedia.com', dl: 'backend/garbage.php',
+      ul: 'backend/empty.php', ping: 'backend/empty.php' },
+    { id: 'ls-frankfurt', name: 'LibreSpeed — Frankfurt, Germany', kind: 'librespeed',
+      base: 'https://fra.speedtest.clouvider.net/backend', dl: 'garbage.php',
+      ul: 'empty.php', ping: 'empty.php' }
+  ];
+  function speedTestPlan(mode) {
+    /* Data caps: light ~30 MB total, full ~100 MB total. */
+    if (mode === 'full')
+      return { mode: 'full', capBytes: 100 * 1000 * 1000,
+               downBytes: 65 * 1000 * 1000, upBytes: 35 * 1000 * 1000,
+               connections: 6, warmupMs: 1200, minMs: 6000, maxMs: 15000 };
+    return { mode: 'light', capBytes: 30 * 1000 * 1000,
+             downBytes: 20 * 1000 * 1000, upBytes: 10 * 1000 * 1000,
+             connections: 4, warmupMs: 1000, minMs: 4000, maxMs: 10000 };
+  }
+  function median(values) {
+    var v = (values || []).filter(function (x) { return num(x) !== null; })
+      .map(num).sort(function (a, b) { return a - b; });
+    if (!v.length) return null;
+    var mid = Math.floor(v.length / 2);
+    return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+  }
+  function mbpsFromBytes(bytes, seconds) {
+    var b = num(bytes), s = num(seconds);
+    if (b === null || !s || s <= 0) return null;
+    return b * 8 / s / 1e6;
+  }
+  /* Cumulative samples [{t:ms, bytes}] -> Mbps with warmup excluded. */
+  function speedFromSamples(samples, warmupMs) {
+    var pts = (samples || []).filter(function (p) {
+      return p && num(p.t) !== null && num(p.bytes) !== null;
+    }).sort(function (a, b) { return a.t - b.t; });
+    if (pts.length < 2) return null;
+    var t0 = pts[0].t + (warmupMs || 0);
+    var start = null, end = pts[pts.length - 1];
+    for (var i = 0; i < pts.length; i++)
+      if (pts[i].t >= t0) { start = pts[i]; break; }
+    if (!start || end.t <= start.t) {
+      start = pts[0];
+      if (end.t <= start.t) return null;
+    }
+    return mbpsFromBytes(end.bytes - start.bytes, (end.t - start.t) / 1000);
+  }
+  /* Gauge: log-ish scale so 1..500 Mbps all move the needle visibly. */
+  function gaugeFraction(mbps) {
+    var n = num(mbps);
+    if (n === null || n <= 0) return 0;
+    return Math.max(0, Math.min(1, Math.log10(1 + n) / Math.log10(501)));
+  }
+  function speedVerdict(downMbps, pingMs) {
+    var d = num(downMbps), p = num(pingMs);
+    if (d === null) return { good: false, label: 'খারাপ ছিল' };
+    var good = d >= 20 && (p === null || p <= 100);
+    return { good: good, label: good ? 'ভালো ছিল' : 'খারাপ ছিল' };
+  }
+  function mergeSpeedHistory(list, entry, max) {
+    var out = (list || []).filter(function (e) { return e && e.ts; });
+    if (entry && entry.ts) out.unshift(entry);
+    out.sort(function (a, b) { return b.ts - a.ts; });
+    return out.slice(0, max || 30);
+  }
+  /* probeResults: {serverId: true|false}; dead servers are hidden.
+     Cloudflare auto is always kept as the safe default fallback. */
+  function filterSpeedServers(servers, probeResults) {
+    probeResults = probeResults || {};
+    return (servers || []).filter(function (s) {
+      if (s.id === 'cf-auto') return true;
+      return probeResults[s.id] !== false;
+    });
+  }
 
   /* ---------- GitHub update system (v1.6) ----------
      The ONLY non-router network traffic: fetching version.json and the
@@ -1535,6 +2055,21 @@
     parseHuaweiPages: parseHuaweiPages, opticalHealth: opticalHealth,
     dslHealth: dslHealth, parseHuaweiToken: parseHuaweiToken,
     huaweiRebootRequest: huaweiRebootRequest, HUAWEI_REBOOT_PAGES: HUAWEI_REBOOT_PAGES,
+    classifyHuaweiPage: classifyHuaweiPage, huaweiPageDiag: huaweiPageDiag,
+    huaweiCardState: huaweiCardState, huaweiAcceptPage: huaweiAcceptPage,
+    extractHuaweiLinks: extractHuaweiLinks,
+    huaweiDiscoveredPaths: huaweiDiscoveredPaths,
+    huaweiSessionExpired: huaweiSessionExpired,
+    parseEthPortTable: parseEthPortTable,
+    counterDelta: counterDelta, counterDeltaMbps: counterDeltaMbps,
+    upnpSoapRequest: upnpSoapRequest, parseUpnpCounters: parseUpnpCounters,
+    parseUpnpControlUrl: parseUpnpControlUrl,
+    ztePortInfo: ztePortInfo, huaweiPortCards: huaweiPortCards,
+    SPEED_SERVERS: SPEED_SERVERS, speedTestPlan: speedTestPlan,
+    median: median, mbpsFromBytes: mbpsFromBytes,
+    speedFromSamples: speedFromSamples, gaugeFraction: gaugeFraction,
+    speedVerdict: speedVerdict, mergeSpeedHistory: mergeSpeedHistory,
+    filterSpeedServers: filterSpeedServers,
     bandLabel: bandLabel, hexOrDec: hexOrDec, caLabel: caLabel,
     zteFieldFilled: zteFieldFilled, fetchZteDashboard: fetchZteDashboard,
     deviceStrategies: deviceStrategies, keySummary: keySummary,

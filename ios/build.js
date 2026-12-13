@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Build the single-file Scriptable script + .scriptable import bundle.
    Uses the vendored copy of the Android app's proven core.js in
-   src/core.js (snapshotted 2026-12-14) so concurrent Android edits
+   src/core.js (Android v1.8 core, snapshotted 2026-12-14) so concurrent Android edits
    cannot change/break the iOS build. */
 const fs = require('fs');
 const path = require('path');

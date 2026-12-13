@@ -138,3 +138,31 @@ Fiber (optical Rx/Tx) / DSL health, WAN, Devices, Wi-Fi, More তথ্য,
 live speed (counter delta, প্রতি ~২ সেকেন্ড) আর confirm-first Reboot
 যোগ হয়েছে। Login একবারই চেষ্টা হয় (lock এড়াতে); session না আটকালে
 app সৎভাবে জানিয়ে diagnostics screenshot চাইবে।
+
+## v1.5 — Android v1.8-এর সাথে মিলিয়ে (modern design + Huawei fix + Speed Test)
+- **নতুন Home + Login design:** gradient hero card, signal % ring, chips,
+  ৪টা রঙিন quick-action tile, glass card। Login screen-এ ZTE/Huawei pill,
+  বড় **Connect করুন** button আর Developer: Mujahid। উপরের safe-area
+  (Dynamic Island / Scriptable button-এর জায়গা) আগের মতোই রাখা হয়েছে।
+- **Huawei তথ্য ঠিক করা:** HTML shell/login page আর data বলে ধরা হবে না —
+  আসল data না পাওয়া পর্যন্ত বাকি page চেষ্টা চলবে, router-এর menu থেকে
+  আসল page link খুঁজে নেওয়া হবে। WAN IP, connected device, Wi-Fi তথ্য
+  আসল page থেকে আসবে। Live speed Eth Port counter থেকে (প্রতি ~২ সেকেন্ড)।
+  Fiber/DSL signal না পেলে ring-এ সৎভাবে **--%** দেখাবে, ভুয়া 100% নয়।
+  Session শেষ হলে একবারই আবার login চেষ্টা হবে; login button চাপলে
+  একবারই চেষ্টা (lock এড়াতে)। সমস্যার তথ্যে প্রতি page-এর
+  status/format/key-এর নাম থাকবে (value/password নয়)।
+  **UPnP backup iPhone-এ সম্ভব না:** Scriptable-এ SSDP/UDP নেই, তাই
+  Eth Port counter-ই live speed-এর প্রধান উৎস।
+- **Port অবস্থা:** Huawei-তে DSL + LAN1–LAN4 (connected/খালি, speed,
+  duplex, 🌐 Internet (PPPoE) badge); ZTE-তে Port 1/Port 2 WAN/LAN badge
+  আর এখন কোন mode (Wireless/Cable/Bridge) তা দেখা যাবে। Mode বদলানো
+  app থেকে যাবে না (নিরাপদ command যাচাই করা যায়নি) — router-এর
+  website থেকে সাবধানে বদলাতে হবে, app-এ সতর্কবার্তা দেওয়া আছে।
+- **🚀 Speed Test (নতুন tab):** Cloudflare (Auto/Dhaka) default, সাথে
+  LibreSpeed Bangalore/Singapore/Frankfurt — বন্ধ server নিজে নিজে বাদ
+  যাবে। Gauge, Ping (median), Download/Upload, হালকা (~30 MB) / পুরো
+  (~100 MB) test — শুরু করার আগে data খরচের সতর্কবার্তা দিয়ে জিজ্ঞেস
+  করবে। আগের test-এর হিসাব (সময়/server/ping/download/upload, graph,
+  ভালো ছিল/খারাপ ছিল badge) iPhone-এই থাকবে। শুধু speed-test-এর
+  data বাইরে যাবে; router password বা ব্যক্তিগত তথ্য কখনো পাঠানো হয় না।
