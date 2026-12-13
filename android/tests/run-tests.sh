@@ -8,5 +8,7 @@ WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 javac -encoding UTF-8 -d "$WORK" \
   android/src/com/mojahid/routercontrol/RouterHttp.java \
   android/src/com/mojahid/routercontrol/Crypto.java \
+  android/src/com/mojahid/routercontrol/UpnpClient.java \
+  android/src/com/mojahid/routercontrol/SpeedHttp.java \
   tests/TestMain.java
 java -cp "$WORK" TestMain

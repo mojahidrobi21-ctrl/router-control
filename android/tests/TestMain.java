@@ -1,5 +1,7 @@
 import com.mojahid.routercontrol.Crypto;
 import com.mojahid.routercontrol.RouterHttp;
+import com.mojahid.routercontrol.UpnpClient;
+import com.mojahid.routercontrol.SpeedHttp;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -156,6 +158,36 @@ public class TestMain {
         RouterHttp.Response noContent = parse(
             "HTTP/1.1 204 No Content\r\nContent-Length: 5\r\n\r\n", jar);
         check(noContent.body.isEmpty(), "204 body empty");
+
+        // ---- v1.8 UPnP + Speed Test native helpers ----
+        String ssdp = "HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:1900/rootDesc.xml\r\nST: upnp:rootdevice\r\n\r\n";
+        check("http://192.168.1.1:1900/rootDesc.xml".equals(
+            UpnpClient.locationForHost(ssdp, "192.168.1.1")), "upnp location on router host");
+        check(UpnpClient.locationForHost(ssdp, "192.168.0.1") == null,
+            "upnp location on other host refused");
+        String desc = "<service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>"
+            + "<controlURL>/upnp/ip</controlURL></service>"
+            + "<service><serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType>"
+            + "<controlURL>/upnp/common</controlURL></service>";
+        check("/upnp/common".equals(UpnpClient.parseControlUrl(desc)),
+            "upnp common-interface control URL");
+        check(UpnpClient.parseCounter(
+            "<NewTotalBytesReceived>4294967000</NewTotalBytesReceived>",
+            "NewTotalBytesReceived") == 4294967000L, "upnp counter parsed");
+        check(UpnpClient.soapBody("GetTotalBytesSent")
+            .contains("WANCommonInterfaceConfig:1"), "upnp soap body");
+        check(SpeedHttp.isAllowedSpeedUrl("https://speed.cloudflare.com/__down?bytes=1000"),
+            "speed cloudflare down allowed");
+        check(SpeedHttp.isAllowedSpeedUrl("https://speed.cloudflare.com/__up"),
+            "speed cloudflare up allowed");
+        check(SpeedHttp.isAllowedSpeedUrl("https://fra.speedtest.clouvider.net/backend/garbage.php?ckSize=5"),
+            "speed librespeed frankfurt allowed");
+        check(!SpeedHttp.isAllowedSpeedUrl("https://evil.example/__down"),
+            "speed unknown host refused");
+        check(!SpeedHttp.isAllowedSpeedUrl("http://speed.cloudflare.com/__down"),
+            "speed plain http refused");
+        check(!SpeedHttp.isAllowedSpeedUrl("https://speed.cloudflare.com/other"),
+            "speed unknown path refused");
 
         System.out.println("TestMain: ALL " + passed + " TESTS PASSED");
     }

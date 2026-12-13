@@ -6,133 +6,202 @@
 <title>Router Control</title>
 <style>
 :root{
-  --bg:#070b16; --bg2:#0a0f22; --card:#121a33; --card2:#182242;
-  --text:#ffffff; --muted:#9aa7cf; --line:#232f5c;
-  --grad:linear-gradient(90deg,#6d5cff,#a44fe0,#ff4f9a);
-  --grad-teal:linear-gradient(90deg,#00b8c9,#00c853);
-  --input:#1a2450; --tabbar:#0b1128;
-  --ok:#2ee66b; --warn:#ffb300; --bad:#ff5252;
+  --bg:#0a1020; --card:rgba(255,255,255,.055); --card2:rgba(255,255,255,.09);
+  --text:#f1f5ff; --muted:#93a4c7; --line:rgba(255,255,255,.09);
+  --grad:linear-gradient(90deg,#0d9488,#22c55e);
+  --grad-teal:linear-gradient(90deg,#0d9488,#22c55e);
+  --input:rgba(128,145,190,.12); --tabbar:rgba(13,19,38,.94);
+  --ok:#22c55e; --warn:#fbbf24; --bad:#ff5252;
 }
 body.light{
-  --bg:#eef1ff; --bg2:#e2e8ff; --card:#ffffff; --card2:#f4f6ff;
-  --text:#101736; --muted:#46507c; --line:#c9d2f5;
-  --input:#eef1ff; --tabbar:#ffffff;
+  --bg:#eef2fb; --card:#ffffff; --card2:#f4f6ff;
+  --text:#16203c; --muted:#5b6b8c; --line:rgba(30,41,82,.10);
+  --input:rgba(128,145,190,.12); --tabbar:rgba(255,255,255,.96);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
-body{background:linear-gradient(180deg,var(--bg),var(--bg2));color:var(--text);
-  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;
-  font-size:14.5px;line-height:1.35;min-height:100vh}
-button{font:inherit;cursor:pointer;border:none}
-input,select{font:inherit}
-.wrap{max-width:560px;margin:0 auto;padding:10px 12px 86px}
+body{background:
+  radial-gradient(700px 420px at 15% -5%,rgba(20,184,166,.22),transparent 60%),
+  radial-gradient(700px 460px at 90% 0%,rgba(124,58,237,.24),transparent 60%),
+  var(--bg);
+  color:var(--text);
+  font-family:"Hind Siliguri","Noto Sans Bengali",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:14.5px;line-height:1.4;min-height:100vh}
+body.light{background:
+  radial-gradient(700px 420px at 15% -5%,rgba(20,184,166,.14),transparent 60%),
+  radial-gradient(700px 460px at 90% 0%,rgba(124,58,237,.12),transparent 60%),
+  var(--bg)}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font:inherit}
+.wrap{max-width:480px;margin:0 auto;padding:10px 14px 92px}
 .hidden{display:none!important}
-/* ---------- login (compact, v1.1 proportions) ---------- */
-.logo{width:70px;height:70px;margin:16px auto 8px;border-radius:50%;
-  background:linear-gradient(135deg,#7c4dff,#ff4f9a);display:flex;align-items:center;
-  justify-content:center;font-size:33px;box-shadow:0 12px 34px rgba(201,79,216,.45)}
-h1.appname{text-align:center;font-size:25px;margin:4px 0 2px}
-.subtitle{text-align:center;color:var(--muted);margin:0 0 15px;font-size:14.5px}
-.modelrow{display:flex;gap:9px;margin-bottom:12px}
-.modelbtn{flex:1;padding:10px 6px;border-radius:12px;background:var(--card);
-  color:var(--text);font-weight:700;font-size:14.5px;border:2px solid transparent}
-.modelbtn.sel{background:var(--grad-teal);color:#fff}
-label.flabel{display:block;color:var(--muted);font-size:11.5px;font-weight:700;
-  letter-spacing:1px;margin:11px 2px 5px}
-.finput{width:100%;padding:11px 12px;border-radius:12px;border:2px solid var(--line);
+/* ---------- login (demo) ---------- */
+.login{padding:22px 2px 10px;text-align:center}
+.logo{width:78px;height:78px;margin:10px auto 14px;border-radius:24px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(135deg,#0d9488,#22c55e 55%,#6366f1);
+  box-shadow:0 18px 36px rgba(20,184,166,.4);font-size:38px}
+h1.appname{text-align:center;font-size:27px;margin:0;font-weight:800}
+.subtitle{text-align:center;color:var(--muted);margin:6px 0 20px;font-size:13.5px;line-height:1.5}
+.login-card{text-align:left;background:var(--card);border:1px solid var(--line);
+  border-radius:26px;padding:18px;box-shadow:0 14px 32px rgba(2,6,20,.22)}
+.modelrow{display:flex;gap:5px;background:var(--card2);border:1px solid var(--line);
+  border-radius:999px;padding:5px;margin-bottom:16px}
+.modelbtn{flex:1;padding:10px 4px;border-radius:999px;background:transparent;
+  color:var(--muted);font-weight:700;font-size:13.5px;white-space:nowrap}
+.modelbtn .sdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#64748b;margin-right:6px}
+.modelbtn.sel{background:linear-gradient(90deg,#6366f1,#a855f7);color:#fff;box-shadow:0 6px 16px rgba(139,92,246,.4)}
+.modelbtn.sel .sdot{background:#4ade80}
+label.flabel{display:block;color:var(--muted);font-size:13px;font-weight:700;margin:11px 2px 7px}
+.finput{width:100%;padding:13px;border-radius:15px;border:1px solid var(--line);
   background:var(--input);color:var(--text);font-size:15.5px;outline:none}
-.finput:focus{border-color:#7c4dff}
-.bigbtn{width:100%;padding:13px;border-radius:14px;background:var(--grad);color:#fff;
-  font-size:17px;font-weight:800;margin-top:18px;box-shadow:0 10px 26px rgba(255,79,154,.35)}
+.finput:focus{border-color:#2dd4bf;box-shadow:0 0 0 3px rgba(45,212,191,.18)}
+.pwwrap{display:flex;align-items:center;gap:6px;background:var(--input);
+  border:1px solid var(--line);border-radius:15px;padding:0 8px 0 0}
+.pwwrap:focus-within{border-color:#2dd4bf;box-shadow:0 0 0 3px rgba(45,212,191,.18)}
+.pwwrap .finput{border:none;background:none;box-shadow:none!important}
+.eye{width:38px;height:38px;flex:none;font-size:17px;color:var(--muted)}
+.bigbtn{width:100%;padding:16px;border-radius:17px;background:var(--grad);color:#fff;
+  font-size:16.5px;font-weight:800;margin-top:14px;box-shadow:0 12px 26px rgba(34,197,94,.35)}
+.bigbtn:active{transform:scale(.98)}
 .bigbtn:disabled{opacity:.55}
-.demobtn{width:100%;padding:11px;border-radius:14px;background:transparent;color:var(--text);
-  font-size:15.5px;font-weight:700;margin-top:9px;border:2px solid var(--line)}
-.note{color:var(--muted);text-align:center;margin:14px 6px 0;font-size:13px}
-.remember{display:flex;align-items:center;gap:9px;margin-top:11px;color:var(--muted);font-size:13.5px}
-.remember input{width:18px;height:18px}
-.errbox{background:#3d0f1e;border:2px solid var(--bad);color:#ffd7d7;border-radius:13px;
-  padding:10px 12px;margin-top:13px;font-size:14px}
+.demobtn{width:100%;padding:14px;border-radius:17px;background:transparent;color:var(--text);
+  font-size:15px;font-weight:700;margin-top:10px;border:1.5px dashed rgba(128,145,190,.5)}
+.note{color:var(--muted);text-align:center;margin:14px 6px 0;font-size:12.5px;line-height:1.6}
+.remember{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:13.5px;min-height:36px}
+.remember input{width:20px;height:20px;accent-color:#22c55e;flex:none}
+.errbox{background:#3d0f1e;border:1.5px solid var(--bad);color:#ffd7d7;border-radius:15px;
+  padding:11px 13px;margin-top:13px;font-size:14px}
 body.light .errbox{background:#ffe3e3;color:#7a0d0d}
 .errbox button{margin-top:9px;background:transparent;color:inherit;border:1.5px solid currentColor;
   border-radius:9px;padding:7px 13px;font-weight:700}
 /* ---------- app header + router switcher ---------- */
-.topbar{display:flex;align-items:center;gap:8px;padding:12px 14px 2px;max-width:560px;margin:0 auto}
+.topbar{display:flex;align-items:flex-start;gap:8px;padding:16px 14px 2px;max-width:480px;margin:0 auto}
 .topbar .titles{flex:1;min-width:0}
-.topbar .title{font-size:21px;font-weight:800;line-height:1.15}
-.topbar .subtitle2{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.iconbtn{background:var(--card);color:var(--text);width:36px;height:36px;border-radius:12px;
-  font-size:16px;flex:none;border:1px solid var(--line)}
-.chip{padding:4px 9px;border-radius:999px;font-weight:700;font-size:12.5px;white-space:nowrap}
-.chip.temp{background:#3a2a12;color:#ffb74d}
+.topbar .title{font-size:27px;font-weight:800;line-height:1.1;letter-spacing:-.3px}
+.topbar .subtitle2{color:var(--muted);font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{background:var(--card);color:var(--text);width:42px;height:42px;border-radius:14px;
+  font-size:17px;flex:none;border:1px solid var(--line);display:grid;place-items:center}
+.chip{padding:5px 10px;border-radius:999px;font-weight:700;font-size:12.5px;white-space:nowrap;align-self:center}
+.chip.temp{background:rgba(245,158,11,.16);color:#fbbf24}
 body.light .chip.temp{background:#ffe9c9;color:#8a5a00}
-.switcher{display:flex;max-width:532px;margin:10px auto 0;padding:4px;gap:4px;
+.switcher{display:flex;max-width:452px;margin:14px auto 0;padding:5px;gap:5px;
   background:var(--card);border:1px solid var(--line);border-radius:999px}
-.switcher button{flex:1;padding:8px 4px;border-radius:999px;background:transparent;
+.switcher button{flex:1;padding:10px 4px;border-radius:999px;background:transparent;
   color:var(--muted);font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden}
 .switcher button .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
-  background:#5a6796;margin-right:6px;vertical-align:1px}
-.switcher button.sel{background:linear-gradient(90deg,#6d5cff,#9333ea);color:#fff}
-.switcher button.sel .dot{background:#2ee66b}
-.demobanner{max-width:532px;margin:10px auto 0;padding:7px 12px;border-radius:11px;
+  background:#64748b;margin-right:7px;vertical-align:1px}
+.switcher button.sel{background:linear-gradient(90deg,#6366f1,#a855f7);color:#fff;box-shadow:0 6px 16px rgba(139,92,246,.4)}
+.switcher button.sel .dot{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.3)}
+.demobanner{max-width:452px;margin:10px auto 0;padding:8px 12px;border-radius:12px;
   background:linear-gradient(90deg,#ff9800,#ff5722);color:#fff;font-weight:800;text-align:center;font-size:13.5px}
-/* ---------- cards ---------- */
-.card{background:var(--card);border-radius:16px;padding:12px;margin-top:11px;border:1px solid var(--line)}
-.signalcard{color:#fff;border:none;position:relative;overflow:hidden;
-  background:linear-gradient(135deg,#0e7c86,#0a9d6e)}
-.signalcard.q-mid{background:linear-gradient(135deg,#b26a00,#d97706)}
-.signalcard.q-bad{background:linear-gradient(135deg,#c81e3a,#e11d48)}
+/* ---------- cards / hero ---------- */
+.card{background:var(--card);border-radius:22px;padding:15px;margin-top:12px;border:1px solid var(--line);
+  box-shadow:0 8px 22px rgba(2,6,20,.18)}
+body.light .card{box-shadow:0 8px 22px rgba(30,41,82,.08)}
+.signalcard{color:#fff;border:none;position:relative;overflow:hidden;border-radius:26px;padding:18px;
+  background:linear-gradient(135deg,#0f766e 0%,#059669 45%,#22c55e 100%);
+  box-shadow:0 16px 34px rgba(5,150,105,.35)}
+.signalcard::after{content:"";position:absolute;width:230px;height:230px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.28),transparent 65%);top:-110px;right:-60px;pointer-events:none}
+.signalcard.q-mid{background:linear-gradient(135deg,#b45309,#d97706 55%,#f59e0b)}
+.signalcard.q-bad{background:linear-gradient(135deg,#9f1239,#e11d48 60%,#f43f5e)}
 .signalcard.q-unknown{background:linear-gradient(135deg,#334155,#475569)}
-.signalcard .topline{font-size:12.5px;font-weight:600;opacity:.95;padding-right:104px}
-.signalcard .quality{font-size:27px;font-weight:800;line-height:1.15;margin-top:2px;padding-right:104px}
-.signalcard .celline{font-size:12.5px;opacity:.92;margin-top:2px;padding-right:104px}
-.ringwrap{position:absolute;top:12px;right:12px;width:92px;height:92px}
+.signalcard .topline{font-size:12.5px;font-weight:600;opacity:.9;padding-right:112px;position:relative;z-index:1}
+.signalcard .quality{font-size:25px;font-weight:800;line-height:1.2;margin-top:5px;padding-right:112px;position:relative;z-index:1}
+.signalcard .celline{font-size:13px;opacity:.92;margin-top:4px;padding-right:112px;position:relative;z-index:1}
+.ringwrap{position:absolute;top:16px;right:16px;width:104px;height:104px;z-index:1}
 .ringwrap svg{transform:rotate(-90deg)}
-.ringwrap .ringbg{fill:none;stroke:rgba(255,255,255,.28);stroke-width:9}
-.ringwrap .ringfg{fill:none;stroke:#fde68a;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .5s}
-.ringwrap .ringpct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  font-size:21px;font-weight:800}
-.bars{display:flex;align-items:flex-end;gap:3px;height:20px;margin-top:8px}
+.ringwrap .ringbg{fill:none;stroke:rgba(255,255,255,.28);stroke-width:10}
+.ringwrap .ringfg{fill:none;stroke:#fef08a;stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset .8s}
+.ringwrap .ringpct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:24px;font-weight:800;line-height:1}
+.ringwrap .ringpct small{font-size:10.5px;font-weight:600;opacity:.9;margin-top:3px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:20px;margin-top:10px;position:relative;z-index:1}
 .bars i{width:8px;background:rgba(255,255,255,.35);border-radius:2px;display:block}
 .bars i.on{background:#fff}
 .barlabel{font-size:12.5px;font-weight:700;margin-left:8px}
-.siggrid{display:flex;gap:8px;margin-top:10px}
-.siggrid>div{flex:1;background:rgba(255,255,255,.16);border-radius:12px;padding:7px 9px;min-width:0;text-align:center}
-.siggrid .k{font-size:11px;opacity:.9;font-weight:700;letter-spacing:.6px}
-.siggrid .v{font-size:15.5px;font-weight:800;word-break:break-word}
-.duo{display:flex;gap:10px;margin-top:11px}
-.duo>.card{flex:1;margin-top:0;min-width:0;padding:11px 12px 7px}
-.duo .k{font-size:12.5px;color:var(--muted);font-weight:600}
-.duo .v{font-size:23px;font-weight:800;line-height:1.15}
-.duo .v small{font-size:12.5px;color:var(--muted);font-weight:600}
-.spark{width:100%;height:34px;display:block;margin-top:2px}
-.quickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
-.qa{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 12px;
-  display:flex;align-items:center;gap:10px;color:var(--text);text-align:left;width:100%}
-.qa .tile{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;
-  justify-content:center;font-size:19px;color:#fff}
-.tile-teal{background:linear-gradient(135deg,#0ea5a4,#059669)}
-.tile-orange{background:linear-gradient(135deg,#f97316,#ef4444)}
-.tile-blue{background:linear-gradient(135deg,#6366f1,#3b82f6)}
-.tile-pink{background:linear-gradient(135deg,#d946ef,#ec4899)}
-.qa .t{font-weight:800;font-size:14.5px;line-height:1.2}
-.qa .s{color:var(--muted);font-size:12px}
-.qa .s.on{color:var(--ok);font-weight:700}
+.siggrid{display:flex;gap:8px;margin-top:14px;position:relative;z-index:1}
+.siggrid>div{flex:1;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);
+  border-radius:15px;padding:9px 6px;min-width:0;text-align:center}
+.siggrid .k{font-size:10.5px;opacity:.88;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.siggrid .v{font-size:14.5px;font-weight:800;margin-top:2px;word-break:break-word}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:12px}
+.duo>.card{margin-top:0;min-width:0;padding:14px 15px 10px}
+.duo .k{font-size:13px;color:var(--muted);font-weight:600}
+.duo .v{font-size:26px;font-weight:800;line-height:1.15;margin:3px 0 2px;letter-spacing:-.4px}
+.duo .v small{font-size:13px;color:var(--muted);font-weight:600}
+.spark{width:100%;height:34px;display:block}
+/* quick actions 4-across (demo) */
+.qa-title{font-size:15px;font-weight:800;margin:17px 2px 10px}
+.quickgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.qa{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 3px 10px;
+  display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--text);
+  font-size:12px;font-weight:700;line-height:1.25;text-align:center;width:100%;position:relative}
+.qa:active{transform:scale(.96)}
+.qa .tile{width:44px;height:44px;border-radius:15px;flex:none;display:grid;place-items:center;
+  font-size:20px;color:#fff;box-shadow:0 8px 16px rgba(2,6,20,.28)}
+.tile-teal{background:linear-gradient(135deg,#059669,#4ade80)}
+.tile-orange{background:linear-gradient(135deg,#ea580c,#f59e0b)}
+.tile-blue{background:linear-gradient(135deg,#2563eb,#38bdf8)}
+.tile-pink{background:linear-gradient(135deg,#db2777,#a855f7)}
+.qa .t{font-weight:700;font-size:12px;line-height:1.25}
+.qa .s{color:var(--ok);font-size:10.5px;font-weight:700;min-height:13px}
+.qa .s.off{color:var(--muted)}
 .qa.disabled{opacity:.45}
-.switch{position:relative;width:48px;height:28px;flex:none;margin-left:auto}
+.qa .switch{position:absolute;top:6px;right:6px;width:30px;height:18px}
+.switch{position:relative;width:48px;height:28px;flex:none}
 .switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2}
 .switch .track{position:absolute;inset:0;background:#3a4478;border-radius:99px;transition:.25s}
-.switch .track:after{content:"";position:absolute;width:21px;height:21px;border-radius:50%;
-  background:#fff;top:3.5px;left:4px;transition:.25s}
+.switch .track:after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;
+  background:#fff;top:2px;left:2px;transition:.25s}
 .switch input:checked + .track{background:#00c853}
-.switch input:checked + .track:after{left:23px}
+.switch input:checked + .track:after{left:14px}
 .switch input:disabled + .track{opacity:.4}
+/* port cards (demo) */
+.ports h4{margin:0;font-size:15.5px;font-weight:800}
+.ports .p-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.port-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.port{display:flex;align-items:center;gap:11px;border:1px solid var(--line);
+  border-radius:16px;padding:10px 12px;background:rgba(128,145,190,.07)}
+.port.wan{border:1.5px solid #22c55e;background:rgba(34,197,94,.10);box-shadow:0 0 0 3px rgba(34,197,94,.14)}
+.port .p-icon{width:40px;height:40px;border-radius:13px;flex:none;display:grid;place-items:center;
+  background:rgba(128,145,190,.16);color:var(--muted);font-size:18px}
+.port.on .p-icon{background:linear-gradient(135deg,#059669,#4ade80);color:#fff}
+.port .p-main{flex:1;min-width:0}
+.port .p-name{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.wan-badge{font-size:10.5px;font-weight:800;color:#052e16;background:linear-gradient(90deg,#4ade80,#a3e635);
+  padding:2.5px 9px;border-radius:999px;white-space:nowrap}
+.lan-badge{font-size:10.5px;font-weight:800;color:#dbeafe;background:linear-gradient(90deg,#2563eb,#38bdf8);
+  padding:2.5px 9px;border-radius:999px;white-space:nowrap}
+.port .p-meta{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+.port .p-state{text-align:right;flex:none}
+.port .p-state .st{font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px;justify-content:flex-end;color:var(--muted)}
+.port .p-state .st i{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
+.port.on .p-state .st{color:#22c55e}
+.port.on .p-state .st i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.22)}
+.port .p-state .sp{font-size:11.5px;color:var(--muted);margin-top:3px;max-width:110px;line-height:1.4}
+.ports .p-note{font-size:12.5px;color:var(--muted);line-height:1.65;margin:12px 2px 0}
+.ports .p-note b{color:#f59e0b}
+.mode-opts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.mode-opt{display:flex;align-items:center;gap:10px;text-align:left;width:100%;
+  border:1.5px solid var(--line);border-radius:15px;padding:11px 13px;color:var(--text);
+  background:rgba(128,145,190,.07)}
+.mode-opt .radio{width:20px;height:20px;border-radius:50%;border:2px solid #64748b;flex:none;display:grid;place-items:center}
+.mode-opt .radio i{width:10px;height:10px;border-radius:50%}
+.mode-opt b{font-size:13.5px;display:block;line-height:1.4}
+.mode-opt small{font-size:11.5px;color:var(--muted);display:block;line-height:1.45;margin-top:1px}
+.mode-opt.sel{border-color:#22c55e;background:rgba(34,197,94,.10)}
+.mode-opt.sel .radio{border-color:#22c55e}
+.mode-opt.sel .radio i{background:#22c55e}
+.mode-opt .now{margin-left:auto;font-size:10.5px;font-weight:800;color:#052e16;flex:none;
+  background:linear-gradient(90deg,#4ade80,#a3e635);padding:2.5px 9px;border-radius:999px}
+/* data usage */
 .datacard .row1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.datacard .t{font-size:16px;font-weight:800}
+.datacard .t{font-size:15.5px;font-weight:800}
 .datacard .lim{color:var(--muted);font-size:12.5px;text-align:right}
-.progress{height:8px;background:var(--card2);border-radius:99px;margin:9px 0 7px;overflow:hidden}
-body.light .progress{background:#dde4ff}
+.progress{height:11px;background:rgba(128,145,190,.22);border-radius:99px;margin:12px 0 9px;overflow:hidden}
 .progress i{display:block;height:100%;border-radius:99px;transition:width .5s;
-  background:linear-gradient(90deg,#22d3ee,#818cf8)}
+  background:linear-gradient(90deg,#14b8a6,#4ade80,#a3e635)}
 .progress i.alert{background:linear-gradient(90deg,#f59e0b,#ef4444)}
 .datacard .sub{color:var(--muted);font-size:12.5px}
 .datacard .sub b{color:var(--text)}
@@ -140,9 +209,9 @@ body.light .progress{background:#dde4ff}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .kv:last-child{border-bottom:none}
 .kv .k{color:var(--muted)} .kv .v{font-weight:700;text-align:right;word-break:break-all}
-h2.sec{font-size:17px;margin:16px 2px 4px}
+h2.sec{font-size:17px;margin:18px 2px 4px}
 .device{display:flex;gap:10px;align-items:center}
-.device .ava{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#2979ff,#7c4dff);
+.device .ava{width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,#2979ff,#7c4dff);
   color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
 .device .name{font-weight:800;font-size:15px;word-break:break-all}
 .device .meta{color:var(--muted);font-size:12.5px;word-break:break-all}
@@ -152,63 +221,104 @@ h2.sec{font-size:17px;margin:16px 2px 4px}
 .smscard .body{margin-top:5px;white-space:pre-wrap;word-break:break-word;font-size:14px}
 .unread{display:inline-block;background:var(--bad);color:#fff;border-radius:99px;
   padding:1px 8px;font-size:11px;font-weight:800;margin-left:6px;vertical-align:1px}
-.pillbtn{padding:8px 13px;border-radius:11px;background:var(--card2);color:var(--text);
-  font-weight:800;border:2px solid var(--line);font-size:14px}
+.pillbtn{padding:9px 14px;border-radius:12px;background:var(--card2);color:var(--text);
+  font-weight:800;border:1.5px solid var(--line);font-size:14px}
 .pillbtn.sel{background:var(--grad-teal);color:#fff;border-color:transparent}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
-.savebtn{width:100%;padding:12px;border-radius:13px;background:var(--grad);color:#fff;
+.savebtn{width:100%;padding:14px;border-radius:15px;background:var(--grad);color:#fff;
   font-size:15.5px;font-weight:800;margin-top:13px}
-.warnbox{background:#3a2a12;border:2px solid var(--warn);color:#ffe1a8;border-radius:13px;
-  padding:10px 12px;margin-top:11px;font-size:14px}
+.warnbox{background:rgba(245,158,11,.10);border:1.5px solid rgba(245,158,11,.4);color:#fde68a;border-radius:15px;
+  padding:11px 13px;margin-top:11px;font-size:13.5px;line-height:1.6}
 body.light .warnbox{background:#fff3d6;color:#7a5200}
-details.adv{margin-top:11px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:3px 12px 12px}
-details.adv summary{font-size:16px;font-weight:800;padding:10px 0;cursor:pointer}
+details.adv{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:3px 14px 14px}
+details.adv summary{font-size:16px;font-weight:800;padding:11px 0;cursor:pointer}
 .bandgrid{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
-.bandgrid label{background:var(--card2);border:2px solid var(--line);border-radius:11px;
+.bandgrid label{background:var(--card2);border:1.5px solid var(--line);border-radius:11px;
   padding:6px 10px;font-weight:700;display:flex;gap:6px;align-items:center}
 .bandgrid input{width:16px;height:16px}
 .graphcard svg{width:100%;height:110px;display:block}
-.legend{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
 .legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
 .qrbox{background:#fff;border-radius:16px;padding:14px;margin:12px auto 4px;width:fit-content;max-width:100%}
 .qrbox svg{display:block;width:min(260px,72vw);height:auto}
 .presetlist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.presetlist button{background:var(--card2);border:2px solid var(--line);color:var(--text);
-  border-radius:13px;padding:11px 13px;text-align:left;font-weight:800;font-size:15px}
+.presetlist button{background:var(--card2);border:1.5px solid var(--line);color:var(--text);
+  border-radius:14px;padding:12px 14px;text-align:left;font-weight:800;font-size:15px}
 .presetlist button small{display:block;color:var(--muted);font-weight:600;font-size:12.5px;margin-top:1px}
+/* speed test (demo gauge) */
+.st-server{width:100%;background:var(--input);border:1px solid var(--line);border-radius:15px;
+  color:var(--text);font-size:15px;font-weight:700;padding:14px;outline:none}
+.st-server option{color:#16203c}
+.gauge-card{text-align:center;padding:18px 15px 14px;position:relative;overflow:hidden}
+.gauge{position:relative;width:250px;max-width:100%;margin:2px auto 0}
+.gauge svg{width:100%;display:block;overflow:visible}
+.gauge .g-track{stroke:rgba(128,145,190,.25)}
+.gauge .g-arc{stroke:url(#ggrad);stroke-linecap:round;transition:stroke-dashoffset .18s linear}
+.gauge .g-needle{stroke:#fbbf24;stroke-linecap:round;transition:transform .18s linear;transform-origin:125px 118px}
+.gauge .g-val{position:absolute;left:0;right:0;bottom:2px;text-align:center}
+.gauge .g-val b{font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1}
+.gauge .g-val span{display:block;font-size:12.5px;color:var(--muted);font-weight:700;margin-top:3px}
+.st-phase{font-size:14px;font-weight:800;color:#2dd4bf;min-height:21px;margin-top:8px}
+.st-results{display:flex;gap:8px;margin-top:13px}
+.st-res{flex:1;background:rgba(128,145,190,.10);border:1px solid var(--line);
+  border-radius:16px;padding:10px 4px;text-align:center;min-width:0}
+.st-res small{display:block;font-size:11px;letter-spacing:.5px;color:var(--muted);font-weight:800}
+.st-res b{display:block;font-size:18px;margin-top:3px;white-space:nowrap}
+.st-res b i{font-style:normal;font-size:11px;color:var(--muted);font-weight:700}
+.st-res.active{border-color:#2dd4bf;box-shadow:0 0 0 3px rgba(45,212,191,.16)}
+.hist-graph{display:flex;align-items:flex-end;gap:7px;height:74px;margin:14px 2px 4px;
+  border-bottom:1.5px solid var(--line);padding:0 2px}
+.hist-graph .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.hist-graph .col i{display:block;width:100%;max-width:30px;border-radius:7px 7px 0 0;
+  background:linear-gradient(180deg,#2dd4bf,#059669)}
+.hist-graph .col.low i{background:linear-gradient(180deg,#f59e0b,#ea580c)}
+.hist-graph .col span{font-size:10px;color:var(--muted);font-weight:700;white-space:nowrap}
+.hist-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.hist-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);
+  border-radius:15px;padding:10px 12px;background:rgba(128,145,190,.07)}
+.hist-row .h-main{flex:1;min-width:0}
+.hist-row .h-when{font-size:13.5px;font-weight:800}
+.hist-row .h-meta{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+.hist-row .h-speed{text-align:right;flex:none}
+.hist-row .h-speed b{font-size:15.5px;display:block}
+.good-badge{font-size:10.5px;font-weight:800;color:#052e16;padding:2.5px 9px;border-radius:999px;
+  background:linear-gradient(90deg,#4ade80,#a3e635);white-space:nowrap}
+.bad-badge{font-size:10.5px;font-weight:800;color:#431407;padding:2.5px 9px;border-radius:999px;
+  background:linear-gradient(90deg,#fbbf24,#fb923c);white-space:nowrap}
 .tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--tabbar);
-  border-top:1px solid var(--line);display:flex;padding:5px 8px calc(5px + env(safe-area-inset-bottom));z-index:20}
-.tabbar button{flex:1;background:transparent;color:var(--muted);font-size:12px;font-weight:700;
-  padding:3px 2px;border-radius:13px}
-.tabbar button .ic{display:flex;align-items:center;justify-content:center;font-size:17px;
-  width:46px;height:27px;margin:0 auto 1px;border-radius:999px}
+  border-top:1px solid var(--line);display:flex;padding:7px 6px calc(7px + env(safe-area-inset-bottom));z-index:20;backdrop-filter:blur(10px)}
+.tabbar button{flex:1;background:transparent;color:var(--muted);font-size:11px;font-weight:700;
+  padding:2px 1px;border-radius:13px}
+.tabbar button .ic{display:flex;align-items:center;justify-content:center;font-size:16px;
+  width:42px;height:26px;margin:0 auto 2px;border-radius:999px}
 .tabbar button.sel{color:var(--text)}
-.tabbar button.sel .ic{background:linear-gradient(90deg,#6d5cff,#9333ea);color:#fff}
+.tabbar button.sel .ic{background:linear-gradient(90deg,#6366f1,#a855f7);color:#fff;box-shadow:0 6px 14px rgba(139,92,246,.4)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;
   justify-content:center;padding:14px;z-index:50}
-.modal .box{background:var(--card);border-radius:17px;padding:15px;max-width:460px;width:100%;
+.modal .box{background:var(--card);background-color:#121a33;border-radius:20px;padding:16px;max-width:460px;width:100%;
   max-height:88vh;overflow:auto;border:1px solid var(--line)}
+body.light .modal .box{background-color:#ffffff}
 .modal h3{margin:0 0 7px;font-size:18px}
-.modal p{color:var(--muted);margin:0 0 7px;font-size:14.5px}
+.modal p{color:var(--muted);margin:0 0 7px;font-size:14.5px;white-space:pre-wrap}
 .modal .btns{display:flex;gap:9px;margin-top:15px}
-.modal .btns button{flex:1;padding:11px;border-radius:11px;font-weight:800;font-size:15px}
-.btn-cancel{background:var(--card2);color:var(--text);border:2px solid var(--line)}
+.modal .btns button{flex:1;padding:12px;border-radius:12px;font-weight:800;font-size:15px}
+.btn-cancel{background:var(--card2);color:var(--text);border:1.5px solid var(--line)}
 .btn-ok{background:var(--grad);color:#fff}
 .btn-danger{background:linear-gradient(90deg,#ff3b30,#d90429);color:#fff}
-pre.diag{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border-radius:11px;
+pre.diag{white-space:pre-wrap;word-break:break-word;background:rgba(128,145,190,.12);border-radius:12px;
   padding:10px;font-size:12px;line-height:1.5;color:var(--text);max-height:52vh;overflow:auto}
-.toast{position:fixed;left:12px;right:12px;bottom:78px;max-width:528px;margin:0 auto;
-  background:#101736;color:#fff;border:2px solid var(--line);border-radius:15px;
-  padding:11px 14px;font-size:14.5px;font-weight:600;z-index:60;text-align:center;
-  box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.toast{position:fixed;left:12px;right:12px;bottom:84px;max-width:452px;margin:0 auto;
+  background:rgba(10,16,34,.95);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:999px;
+  padding:11px 16px;font-size:13.5px;font-weight:600;z-index:60;text-align:center;
+  box-shadow:0 14px 30px rgba(0,0,0,.4)}
 .spin{display:inline-block;width:19px;height:19px;border:3px solid rgba(255,255,255,.4);
   border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-4px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .muted{color:var(--muted)} .center{text-align:center}
-.about{text-align:center;color:var(--muted);margin-top:20px;font-size:13.5px}
+.about{text-align:center;color:var(--muted);margin-top:18px;font-size:13px;line-height:1.6}
 .about b{color:var(--text)}
 .badge{display:inline-block;background:var(--bad);color:#fff;border-radius:99px;padding:0 7px;font-size:11px;font-weight:800;margin-left:4px}
-.danger-zone{border:2px solid var(--bad)!important}
+.danger-zone{border:1.5px solid var(--bad)!important}
 .smallbtn{padding:6px 11px;border-radius:9px;background:var(--card2);color:var(--text);font-weight:700;border:1.5px solid var(--line);font-size:13px}
 textarea.finput{min-height:64px;resize:vertical}
 </style>
@@ -217,38 +327,45 @@ textarea.finput{min-height:64px;resize:vertical}
 
 <!-- ================= LOGIN ================= -->
 <div id="loginView" class="wrap">
+  <div class="login">
   <div class="logo">📡</div>
-  <h1 class="appname" id="loginTitle">ZTE MC801A</h1>
-  <p class="subtitle">আপনার router-এ connect করুন</p>
+  <h1 class="appname" id="loginTitle">Router Control</h1>
+  <p class="subtitle">আপনার দুই router এক app-এই<br>ZTE MC801A · Huawei DG8245W2</p>
 
+  <div class="login-card">
   <div class="modelrow">
-    <button class="modelbtn sel" id="modelZte" onclick="selectModel('zte')">ZTE MC801A</button>
-    <button class="modelbtn" id="modelHuawei" onclick="selectModel('huawei')">Huawei DG8245W2</button>
+    <button class="modelbtn sel" id="modelZte" onclick="selectModel('zte')"><span class="sdot"></span>ZTE MC801A</button>
+    <button class="modelbtn" id="modelHuawei" onclick="selectModel('huawei')"><span class="sdot"></span>Huawei DG8245W2</button>
   </div>
 
   <div id="usernameRow" class="hidden">
-    <label class="flabel" for="username">USERNAME</label>
+    <label class="flabel" for="username">Username</label>
     <input class="finput" id="username" value="admin" autocomplete="username">
   </div>
 
-  <label class="flabel" for="routerIp">ROUTER IP</label>
+  <label class="flabel" for="routerIp">Router IP</label>
   <input class="finput" id="routerIp" value="192.168.0.1" inputmode="decimal" autocomplete="off">
 
-  <label class="flabel" for="routerPw">PASSWORD</label>
-  <input class="finput" id="routerPw" type="password" autocomplete="current-password"
-         placeholder="Router-এর password দিন">
+  <label class="flabel" for="routerPw">Password</label>
+  <div class="pwwrap">
+    <input class="finput" id="routerPw" type="password" autocomplete="current-password"
+           placeholder="Router-এর password দিন">
+    <button type="button" class="eye" onclick="togglePw()" aria-label="Password দেখুন / লুকান">👁</button>
+  </div>
 
   <label class="remember"><input type="checkbox" id="rememberPw">
-    <span>Password এই phone-এ মনে রাখুন (নিরাপদভাবে সেভ হবে)</span></label>
+    <span>Password মনে রাখুন (শুধু এই phone-এই নিরাপদে থাকবে)</span></label>
 
   <div id="loginError" class="errbox hidden"></div>
 
-  <button class="bigbtn" id="connectBtn" onclick="doLogin()">Connect</button>
-  <button class="demobtn" onclick="startDemo()">👀 Demo দেখুন (router ছাড়াই)</button>
+  <button class="bigbtn" id="connectBtn" onclick="doLogin()">Connect করুন →</button>
+  <button class="demobtn" onclick="startDemo()">Password ছাড়া Demo দেখুন</button>
+  </div>
 
-  <p class="note">Phone অবশ্যই router-এর Wi-Fi-তে থাকতে হবে।<br>
-  আগে browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করুন।</p>
-  <p class="about">Router Control v1.7<br>Developer: <b>Mujahid</b></p>
+  <p class="note">🔒 Password শুধু আপনার phone-এই থাকে, কোথাও পাঠানো হয় না।<br>
+  Phone অবশ্যই router-এর Wi-Fi-তে থাকতে হবে। আগে browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করুন।</p>
+  <p class="about">Router Control v1.8<br>Developer: <b>Mujahid</b></p>
+  </div>
 </div>
 
 <!-- ================= APP ================= -->
@@ -276,12 +393,12 @@ textarea.finput{min-height:64px;resize:vertical}
         <div class="quality" id="quality">--</div>
         <div class="celline" id="cellLine"></div>
         <div class="ringwrap">
-          <svg width="92" height="92" viewBox="0 0 92 92">
-            <circle class="ringbg" cx="46" cy="46" r="39"></circle>
-            <circle class="ringfg" id="ringFg" cx="46" cy="46" r="39"
-              stroke-dasharray="245" stroke-dashoffset="245"></circle>
+          <svg width="104" height="104" viewBox="0 0 104 104">
+            <circle class="ringbg" cx="52" cy="52" r="45"></circle>
+            <circle class="ringfg" id="ringFg" cx="52" cy="52" r="45"
+              stroke-dasharray="282.7" stroke-dashoffset="282.7"></circle>
           </svg>
-          <div class="ringpct" id="signalPct">--%</div>
+          <div class="ringpct"><span id="signalPct">--%</span><small id="ringLabel">Signal</small></div>
         </div>
         <div style="display:flex;align-items:flex-end">
           <div class="bars" id="bars"></div>
@@ -307,38 +424,95 @@ textarea.finput{min-height:64px;resize:vertical}
               stroke-linejoin="round" stroke-linecap="round" points=""/></svg></div>
       </div>
 
+      <div class="qa-title">Quick actions</div>
       <div class="quickgrid">
-        <div class="qa" id="qaData">
-          <div class="tile tile-teal">📡</div>
-          <div><div class="t" id="dataToggleTitle">Mobile data</div>
-            <div class="s" id="dataState">--</div></div>
-          <label class="switch"><input type="checkbox" id="dataSwitch" onchange="onDataToggle(this)">
+        <button class="qa" id="qaData" onclick="dataTileTap()">
+          <span class="tile tile-teal">🌐</span>
+          <span class="t" id="dataToggleTitle">Mobile data</span>
+          <span class="s" id="dataState">--</span>
+          <label class="switch" onclick="event.stopPropagation()"><input type="checkbox" id="dataSwitch" onchange="onDataToggle(this)">
             <span class="track"></span></label>
-        </div>
+        </button>
         <button class="qa" id="qaReboot" onclick="onReboot()">
-          <div class="tile tile-orange">⟳</div>
-          <div><div class="t">Reboot</div><div class="s">Router আবার চালু</div></div>
+          <span class="tile tile-orange">⟳</span>
+          <span class="t">Reboot</span><span class="s off">আবার চালু</span>
         </button>
         <button class="qa" onclick="openWifiQr()">
-          <div class="tile tile-blue">▦</div>
-          <div><div class="t">Wi-Fi QR</div><div class="s">Share করুন</div></div>
+          <span class="tile tile-blue">▦</span>
+          <span class="t">Wi-Fi QR</span><span class="s off">Share করুন</span>
         </button>
-        <button class="qa" id="qaPreset" onclick="openPreset()">
-          <div class="tile tile-pink">🎚</div>
-          <div><div class="t">Preset</div><div class="s">Speed / band</div></div>
+        <button class="qa" id="qaPreset" onclick="qaFourthTap()">
+          <span class="tile tile-pink" id="qaFourthIcon">🎚</span>
+          <span class="t" id="qaFourthTitle">Preset</span>
+          <span class="s off" id="qaFourthSub">Speed / band</span>
         </button>
       </div>
       <p class="note hidden" id="huaweiQaNote">Huawei-তে Preset (band lock) নেই — ওটা শুধু
         mobile router-এর জন্য। Reboot আর Wi-Fi QR কাজ করবে।</p>
 
+      <div class="card ports" id="portCard">
+        <h4>🔌 Port অবস্থা</h4>
+        <div class="p-sub" id="portSub">কোন port-এ কী লাগানো আছে</div>
+        <div class="port-list" id="portList">
+          <div class="port"><div class="p-main"><div class="p-meta">তথ্য আনা হচ্ছে...</div></div></div>
+        </div>
+        <div id="portModeBox"></div>
+        <p class="p-note" id="portNote"></p>
+      </div>
+
       <div class="card datacard">
-        <div class="row1"><span class="t">এই মাসের data</span>
+        <div class="row1"><span class="t" id="dataCardTitle">এই মাসের data</span>
           <span class="lim" id="dataLimitLabel"></span></div>
         <div class="progress"><i id="dataProgressFill" style="width:0%"></i></div>
         <div class="sub" id="dataSub"></div>
         <div class="alertnote hidden" id="dataAlertNote"></div>
       </div>
       <p class="note" id="lastUpdate"></p>
+    </section>
+
+    <!-- SPEED TEST -->
+    <section id="page-speed" class="hidden">
+      <h2 class="sec">🚀 Speed Test</h2>
+      <p class="muted">Internet-এর আসল speed মাপুন। শুধু speed-test-এর data যাবে —
+        router-এর password বা আপনার কোনো তথ্য পাঠানো হয় না।</p>
+      <label class="flabel" for="stServer">🌍 Server বেছে নিন</label>
+      <select class="st-server" id="stServer"></select>
+      <div class="btnrow" role="group" aria-label="Test-এর ধরন">
+        <button class="pillbtn sel" id="stModeLight" onclick="setSpeedMode('light')">হালকা test (~30 MB)</button>
+        <button class="pillbtn" id="stModeFull" onclick="setSpeedMode('full')">পুরো test (~100 MB)</button>
+      </div>
+      <div class="card gauge-card">
+        <div class="gauge" aria-hidden="true">
+          <svg viewBox="0 0 250 140">
+            <defs>
+              <linearGradient id="ggrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#0d9488"/><stop offset=".55" stop-color="#22c55e"/><stop offset="1" stop-color="#a3e635"/>
+              </linearGradient>
+            </defs>
+            <path class="g-track" d="M25 118 A100 100 0 0 1 225 118" fill="none" stroke-width="15" stroke-linecap="round"/>
+            <path class="g-arc" id="stArc" d="M25 118 A100 100 0 0 1 225 118" fill="none" stroke-width="15"
+                  stroke-dasharray="314.2" stroke-dashoffset="314.2"/>
+            <line class="g-needle" id="stNeedle" x1="125" y1="118" x2="48" y2="118" stroke-width="4"/>
+            <circle cx="125" cy="118" r="8" fill="#fbbf24"/>
+          </svg>
+          <div class="g-val"><b id="stBig">0.0</b><span>Mbps</span></div>
+        </div>
+        <div class="st-phase" id="stPhase">Start চাপলেই test শুরু হবে</div>
+        <div class="st-results">
+          <div class="st-res" id="stResPing"><small>PING</small><b><span id="stPing">--</span> <i>ms</i></b></div>
+          <div class="st-res" id="stResDl"><small>⬇ DOWNLOAD</small><b><span id="stDl">--</span> <i>Mbps</i></b></div>
+          <div class="st-res" id="stResUl"><small>⬆ UPLOAD</small><b><span id="stUl">--</span> <i>Mbps</i></b></div>
+        </div>
+        <button class="bigbtn" id="stStart" onclick="startSpeedTest()">▶ Speed Test শুরু করুন</button>
+        <div class="warnbox" style="text-align:left">⚠️ <b>সাবধান:</b> একবার test-এ প্রায়
+          <b id="stCapNote">30 MB data</b> খরচ হতে পারে। Robi SIM-এর internet হলে data কাটবে —
+          বাসার Wi-Fi / fiber-এ করাই ভালো। শুরু করার আগে app আবার জিজ্ঞেস করবে।</div>
+      </div>
+      <div class="card">
+        <h4 style="margin:0;font-size:15.5px">📈 আগের test-এর হিসাব</h4>
+        <div class="muted" style="font-size:12px;margin-top:2px">কখন speed ভালো ছিল, কখন খারাপ — সময়সহ মনে থাকবে (শুধু এই phone-এ)</div>
+        <div id="stHistory"></div>
+      </div>
     </section>
 
     <!-- SIGNAL -->
@@ -528,13 +702,14 @@ textarea.finput{min-height:64px;resize:vertical}
         <button class="pillbtn" onclick="showDiag()">🩺 সমস্যার তথ্য</button>
       </div>
       <button class="demobtn" onclick="doLogout()">Logout / Router বদলান</button>
-      <p class="about">Router Control v1.7<br>Developer: <b>Mujahid</b><br>
+      <p class="about">Router Control v1.8<br>Developer: <b>Mujahid</b><br>
         <span id="aboutModel"></span></p>
     </section>
   </div>
 
   <nav class="tabbar">
     <button id="tab-home" class="sel" onclick="showTab('home')"><span class="ic">⌂</span>Home</button>
+    <button id="tab-speed" onclick="showTab('speed')"><span class="ic">🚀</span>Speed</button>
     <button id="tab-signal" onclick="showTab('signal')"><span class="ic">📈</span>Signal</button>
     <button id="tab-devices" onclick="showTab('devices')"><span class="ic">📱</span>Devices</button>
     <button id="tab-sms" onclick="showTab('sms')"><span class="ic">💬</span>SMS</button>
@@ -555,7 +730,8 @@ var state = {
   speedTimer: null, speedBusy: false, speedState: null, speedFailures: 0,
   lastGood: {}, staleAge: {},
   history: { down: [], up: [], rsrp: [], sinr: [] }, wifiAps: [],
-  alertToastShown: false
+  alertToastShown: false, huaweiPw: '', hwSpeedSource: '',
+  upnpNextTry: 0, speedTest: { running: false, mode: 'light', probed: false }
 };
 var LTE_BANDS = [1,3,5,7,8,20,28,38,40,41];
 var NR_BANDS = [1,3,28,41,77,78];
@@ -621,7 +797,7 @@ function showDiag() {
 }
 function diag(step, detail) {
   state.diag.push(step + ': ' + detail);
-  if (state.diag.length > 40) state.diag.shift();
+  if (state.diag.length > 90) state.diag.shift();
 }
 window.__back = function () {
   if ($('modalRoot').innerHTML) { $('modalRoot').innerHTML = ''; return true; }
@@ -640,7 +816,7 @@ function selectModel(m) {
   $('modelZte').classList.toggle('sel', m === 'zte');
   $('modelHuawei').classList.toggle('sel', m === 'huawei');
   $('usernameRow').classList.toggle('hidden', m !== 'huawei');
-  $('loginTitle').textContent = m === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2';
+  $('loginTitle').textContent = 'Router Control';
   var savedIp = prefGet('ip_' + m);
   $('routerIp').value = savedIp || (m === 'zte' ? '192.168.0.1' : '192.168.1.1');
   if (window.Android) {
@@ -651,6 +827,25 @@ function selectModel(m) {
   hideLoginError();
 }
 function hideLoginError() { $('loginError').classList.add('hidden'); }
+function togglePw() {
+  var el = $('routerPw');
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+function dataTileTap() {
+  if (state.model === 'huawei' && !state.demo) {
+    toast(state.lastData && state.lastData.online
+      ? 'Internet চালু আছে।' : 'Internet-এর তথ্য পাওয়া যায়নি।');
+    return;
+  }
+  if (demoGuard()) return;
+  var sw = $('dataSwitch');
+  sw.checked = !sw.checked;
+  onDataToggle(sw);
+}
+function qaFourthTap() {
+  if (state.model === 'huawei' && !state.demo) { showTab('devices'); return; }
+  openPreset();
+}
 function loginError(msg) {
   var e = $('loginError');
   e.innerHTML = esc(msg) + '<br><button onclick="showDiag()">সমস্যার তথ্য দেখুন</button>';
@@ -674,7 +869,7 @@ async function doLogin() {
   state.demo = false; state.diag = [];
   diag('Router', state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2');
   diag('IP', ip);
-  diag('App version', '1.6');
+  diag('App version', '1.8');
   hideLoginError();
   var btn = $('connectBtn');
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Connect হচ্ছে...';
@@ -776,26 +971,33 @@ async function zteLogin(pw) {
 }
 
 async function huaweiLogin(pw) {
-  /* Exactly ONE login attempt per tap — Huawei ONTs lock after failures. */
+  var ok = await huaweiLoginAttempt(pw, false);
+  if (ok) state.huaweiPw = pw; /* memory only, for one session re-login */
+  return ok;
+}
+/* Exactly ONE login POST per call — Huawei ONTs lock after failures.
+   Manual login = 1 attempt per tap; session-expiry re-login = 1 total. */
+async function huaweiLoginAttempt(pw, silent) {
   var tok = await http('POST', '/asp/GetRandCount.asp', '');
   diag('Huawei token ধাপ', C.diagAttemptLine('token', tok).replace('token: ', ''));
-  if (tok.error) { loginError(netErrorText(tok.error)); return false; }
+  if (tok.error) { if (!silent) loginError(netErrorText(tok.error)); return false; }
   var token = C.str(tok.body).replace(/^\uFEFF/, '');
   if (!token || token.length > 200) {
     diag('Huawei token', 'পাওয়া যায়নি / অচেনা উত্তর');
-    loginError('Huawei router থেকে login token পাওয়া যায়নি। IP ঠিক আছে কিনা দেখুন — এই model-এ IP সাধারণত 192.168.1.1 বা 192.168.100.1 হয়।');
+    if (!silent) loginError('Huawei router থেকে login token পাওয়া যায়নি। IP ঠিক আছে কিনা দেখুন — এই model-এ IP সাধারণত 192.168.1.1 বা 192.168.100.1 হয়।');
     return false;
   }
   var body = C.huaweiLoginBody(state.username, pw, token, b64);
   var r = await http('POST', '/login.cgi', body,
-    { 'Cookie': 'Cookie=body:Language:english:id=-1' });
+    { 'Cookie': 'Cookie=body:Language:english:id=-1',
+      'Referer': 'http://' + state.ip + '/' });
   diag('Huawei login ধাপ', C.diagAttemptLine('login', r).replace('login: ', ''));
-  if (r.error) { loginError(netErrorText(r.error)); return false; }
+  if (r.error) { if (!silent) loginError(netErrorText(r.error)); return false; }
   var looksOk = (r.status === 200 || r.status === 302) &&
     r.cookies.indexOf('Cookie') >= 0 &&
     !/login\.asp|UserName|PassWord/i.test(r.body.slice(0, 4000));
   if (!looksOk) {
-    loginError('Huawei login হয়নি। Username/password ভুল হতে পারে। বারবার চেষ্টা করবেন না — কয়েকবার ভুল হলে router কিছুক্ষণ login বন্ধ করে দেয়। একটু অপেক্ষা করে সঠিক password দিয়ে একবার চেষ্টা করুন।');
+    if (!silent) loginError('Huawei login হয়নি। Username/password ভুল হতে পারে। বারবার চেষ্টা করবেন না — কয়েকবার ভুল হলে router কিছুক্ষণ login বন্ধ করে দেয়। একটু অপেক্ষা করে সঠিক password দিয়ে একবার চেষ্টা করুন।');
     return false;
   }
   return true;
@@ -815,6 +1017,12 @@ function enterApp() {
   $('huaweiNetworkNote').classList.toggle('hidden', state.model !== 'huawei');
   $('huaweiQaNote').classList.toggle('hidden', state.model === 'zte');
   $('dataToggleTitle').textContent = state.model === 'zte' ? 'Mobile data' : 'Internet';
+  var hwQa = state.model === 'huawei' && !state.demo;
+  $('qaFourthIcon').textContent = hwQa ? '📱' : '🎚';
+  $('qaFourthTitle').textContent = hwQa ? 'Devices' : 'Preset';
+  $('qaFourthSub').textContent = hwQa ? 'Connected' : 'Speed / band';
+  document.querySelector('#qaData .switch').style.display = hwQa ? 'none' : '';
+  initSpeedTestUi();
   var hw = state.model === 'huawei' && !state.demo;
   $('dataSwitch').disabled = hw;
   $('qaData').classList.toggle('disabled', hw);
@@ -837,6 +1045,9 @@ function doLogout() {
   state.lastGood = {}; state.staleAge = {};
   state.wifiAps = [];
   state.alertToastShown = false;
+  state.huaweiPw = ''; state.hwSpeedSource = ''; state.upnpNextTry = 0;
+  huaweiInfo = null; huaweiLinks = null; huaweiReloginDone = false;
+  huaweiGoodPaths = {};
   $('appView').classList.add('hidden');
   $('loginView').classList.remove('hidden');
   selectModel(state.model);
@@ -850,14 +1061,15 @@ function switchRouter(m) {
   selectModel(m);
   toast(m === 'zte' ? 'ZTE MC801A-তে login করুন।' : 'Huawei DG8245W2-তে login করুন।');
 }
-var TAB_TITLES = { home: 'Home', signal: 'Signal', devices: 'Devices', sms: 'SMS', more: 'More' };
+var TAB_TITLES = { home: 'Home', speed: 'Speed Test', signal: 'Signal', devices: 'Devices', sms: 'SMS', more: 'More' };
 function showTab(tab) {
   state.tab = tab;
-  ['home', 'signal', 'devices', 'sms', 'more'].forEach(function (t) {
+  ['home', 'speed', 'signal', 'devices', 'sms', 'more'].forEach(function (t) {
     $('page-' + t).classList.toggle('hidden', t !== tab);
     $('tab-' + t).classList.toggle('sel', t === tab);
   });
   $('pageTitle').textContent = TAB_TITLES[tab] || 'Home';
+  if (tab === 'speed') { renderSpeedHistory(); probeSpeedServers(); }
   if (tab === 'devices') loadDevices();
   if (tab === 'sms') loadSms();
   if (tab === 'more') loadMore();
@@ -1016,7 +1228,8 @@ function renderDashboard(d) {
     : q.label + ' signal';
   $('signalCard').className = 'card signalcard ' + q.cls;
   $('signalPct').textContent = pct === null ? '--%' : pct + '%';
-  $('ringFg').style.strokeDashoffset = String(245 - 245 * (pct === null ? 0 : pct) / 100);
+  $('ringLabel').textContent = 'Signal';
+  $('ringFg').style.strokeDashoffset = String(282.7 - 282.7 * (pct === null ? 0 : pct) / 100);
   var cellParts = [];
   if (d.cellId) cellParts.push('Cell ' + d.cellId);
   if (d.pci) cellParts.push('PCI ' + d.pci);
@@ -1044,7 +1257,10 @@ function renderDashboard(d) {
   $('dataSwitch').checked = !!d.dataOn;
   if (!(state.model === 'huawei' && !state.demo))
     $('dataState').textContent = d.online ? 'On — internet চালু' : 'Off — internet বন্ধ';
-  $('dataState').className = 's' + (d.online ? ' on' : '');
+  $('dataState').className = 's' + (d.online ? '' : ' off');
+  $('dataCardTitle').textContent = (state.model === 'huawei' && !state.demo)
+    ? 'এই session-এর data' : 'এই মাসের data';
+  renderPorts(d);
   if (d.tempC !== null) {
     $('tempChip').textContent = '🌡 ' + Math.round(d.tempC) + '°C';
     $('tempChip').classList.remove('hidden');
@@ -1759,32 +1975,105 @@ function demoInfo() {
     realtimeTime: 7200, monthlyTime: 864000 };
 }
 
-/* ---------- Huawei DG8245W2 full support (v1.7) ---------- */
+/* ---------- Huawei DG8245W2 (v1.7 + v1.8 data fix) ----------
+   v1.7 bug on Mojahid's router: the first HTTP 200 was accepted even
+   when it was the HTML shell/login page, so real fallback paths were
+   never tried and WAN/device/speed stayed empty with a fake 100%.
+   v1.8: reject shell/login pages, keep trying fallback + menu-
+   discovered paths until parseable data, per-page Referer, safe
+   per-page diagnostics (status/format/key names only), honest ring,
+   eth-port counter speed with UPnP backup, single re-login on
+   session expiry (never a loop; 1 login attempt per user tap rule
+   preserved for the manual login). */
 var huaweiInfo = null, huaweiBusy = false, huaweiLastFull = 0;
+var huaweiLinks = null, huaweiReloginDone = false;
+var huaweiGoodPaths = {};
+
+function huaweiHeaders(path) {
+  return { 'Referer': 'http://' + state.ip + (path || '/index.asp') };
+}
+async function discoverHuaweiLinks() {
+  if (huaweiLinks) return huaweiLinks;
+  var seeds = ['/index.asp', '/html/index.asp', '/frame.asp',
+               '/html/frame.asp', '/menu.asp'];
+  var links = [];
+  for (var i = 0; i < seeds.length; i++) {
+    var r = await http('GET', seeds[i], null, huaweiHeaders('/'));
+    diag('Huawei menu ' + seeds[i],
+      C.huaweiPageDiag('menu', seeds[i], r).replace('menu ' + seeds[i] + ': ', ''));
+    if (r.error || r.status !== 200 || !r.body) continue;
+    var found = C.extractHuaweiLinks(r.body, seeds[i]);
+    found.forEach(function (l) { if (links.indexOf(l) < 0) links.push(l); });
+    if (links.length >= 5) break;
+  }
+  huaweiLinks = links;
+  diag('Huawei menu link', links.length + 'টি page পাওয়া গেছে');
+  return links;
+}
+function huaweiCandidates(key, links) {
+  var grp = C.HUAWEI_PAGES.filter(function (g) { return g.key === key; })[0];
+  var out = [];
+  if (huaweiGoodPaths[key]) out.push(huaweiGoodPaths[key]);
+  C.huaweiDiscoveredPaths(links || [], key)
+    .concat(grp ? grp.paths : [])
+    .forEach(function (p) { if (out.indexOf(p) < 0) out.push(p); });
+  return out;
+}
+/* Try every candidate until one returns parseable data. */
+async function fetchHuaweiGroup(key, links, formats) {
+  var paths = huaweiCandidates(key, links);
+  for (var i = 0; i < paths.length; i++) {
+    var r = await http('GET', paths[i], null, huaweiHeaders('/index.asp'));
+    diag('Huawei ' + key, C.huaweiPageDiag(key, paths[i], r)
+      .replace(key + ' ' + paths[i] + ': ', paths[i] + ' '));
+    if (r.error || r.status !== 200 || !r.body) continue;
+    formats.push(C.classifyHuaweiPage(r.body));
+    if (C.huaweiAcceptPage(r.body)) { huaweiGoodPaths[key] = paths[i]; return r.body; }
+    /* shell/login/html without data: keep trying fallbacks */
+  }
+  return null;
+}
 async function fetchHuaweiPages(force) {
   if (huaweiBusy) return huaweiInfo;
   if (!force && huaweiInfo && Date.now() - huaweiLastFull < 15000) return huaweiInfo;
   huaweiBusy = true;
   try {
-    var pageMap = {}, got = 0;
+    var links = await discoverHuaweiLinks();
+    var pageMap = {}, got = 0, formats = [];
     for (var g = 0; g < C.HUAWEI_PAGES.length; g++) {
-      var grp = C.HUAWEI_PAGES[g];
-      for (var i = 0; i < grp.paths.length; i++) {
-        var r = await http('GET', grp.paths[i], null);
-        var isLogin = /login\.asp|UserName|PassWord/i.test((r.body || '').slice(0, 3000)) &&
-          !/st[A-Z]|Device Type|Optical|WAN/i.test(r.body || '');
-        diag('Huawei ' + grp.key + ' ' + grp.paths[i],
-          r.error ? r.error : ('HTTP ' + r.status + (isLogin ? ' (login page)' : '')));
-        if (!r.error && r.status === 200 && r.body && !isLogin) {
-          pageMap[grp.key] = r.body; got++; break;
+      var key = C.HUAWEI_PAGES[g].key;
+      var body = await fetchHuaweiGroup(key, links, formats);
+      if (body) { pageMap[key] = body; got++; }
+    }
+    /* Session expiry: mostly login pages and no data -> ONE re-login
+       with the password already entered this session, then one retry.
+       huaweiReloginDone stops any loop. */
+    if (got === 0 && C.huaweiSessionExpired(formats) &&
+        state.huaweiPw && !huaweiReloginDone) {
+      huaweiReloginDone = true;
+      diag('Huawei session', 'মেয়াদ শেষ মনে হচ্ছে — একবার আবার login চেষ্টা');
+      var ok = await huaweiLoginAttempt(state.huaweiPw, true);
+      diag('Huawei re-login', ok ? 'সফল' : 'হয়নি');
+      if (ok) {
+        huaweiLinks = null;
+        links = await discoverHuaweiLinks();
+        formats = [];
+        for (var g2 = 0; g2 < C.HUAWEI_PAGES.length; g2++) {
+          var key2 = C.HUAWEI_PAGES[g2].key;
+          var body2 = await fetchHuaweiGroup(key2, links, formats);
+          if (body2) { pageMap[key2] = body2; got++; }
         }
+      } else {
+        toast('Huawei session শেষ হয়ে গেছে। Logout করে আবার login করুন।', 6000);
       }
     }
+    if (got > 0) huaweiReloginDone = false;
     var info = C.parseHuaweiPages(pageMap);
     info.pagesGot = got;
     diag('Huawei তথ্য', 'page পাওয়া গেছে ' + got + 'টি, WAN ' + info.wan.length +
       'টি, device ' + info.devices.length + 'টি, Wi-Fi ' + info.wifi.length +
-      'টি, key: ' + info.keysFound.slice(0, 20).join(','));
+      'টি, port ' + info.eth.length + 'টি, key: ' +
+      info.keysFound.slice(0, 20).join(','));
     huaweiInfo = info;
     huaweiLastFull = Date.now();
     return info;
@@ -1793,18 +2082,28 @@ async function fetchHuaweiPages(force) {
 function huaweiDashData(info) {
   var wan = info.wan.filter(function (w) { return w.ip; })[0] || info.wan[0] || {};
   var rx = info.traffic.rxBytes, tx = info.traffic.txBytes;
+  if (rx === null || tx === null) {
+    /* Fall back to eth counters (WAN port first) for session totals. */
+    var ethWan = info.eth.filter(function (e) { return e.wan; })[0];
+    var ethUp = ethWan || info.eth.filter(function (e) { return e.up; })[0];
+    if (ethUp) { rx = ethUp.rxBytes; tx = ethUp.txBytes; }
+  }
   return {
     networkType: info.optical ? 'Fiber (ONT)' : (info.dsl.status || info.dsl.mode ? 'DSL/VDSL' : 'WAN (Ethernet)'),
     operator: info.device.model || 'Huawei DG8245W2',
     signalBar: null, rsrp: null, rsrq: null, sinr: null, band: null,
     ca: null, caPcell: null, caScell: null, pci: null, earfcn: null, cellId: null,
     tempC: info.optical ? info.optical.tempC : null,
-    wanIp: wan.ip || null, online: !!info.online, dataOn: !!info.online,
+    wanIp: wan.ip || null,
+    online: !!(wan.ip || wan.status === 'Connected' ||
+      info.eth.some(function (e) { return e.up; })),
+    dataOn: !!(wan.ip || wan.status === 'Connected'),
     downMbps: state.lastData ? state.lastData.downMbps : null,
     upMbps: state.lastData ? state.lastData.upMbps : null,
-    sessionBytes: (rx !== null && tx !== null) ? rx + tx : null,
+    sessionBytes: (rx !== null && tx !== null && rx !== undefined && tx !== undefined) ? rx + tx : null,
     sessionDown: rx, sessionUp: tx,
-    monthBytes: null, monthDown: null, monthUp: null,
+    monthBytes: (rx !== null && tx !== null && rx !== undefined && tx !== undefined) ? rx + tx : null,
+    monthDown: rx, monthUp: tx,
     apn: wan.type || null, bearer: null,
     staNum: info.devices.length || null
   };
@@ -1815,85 +2114,213 @@ async function loadHuaweiStatus(force) {
   var d = huaweiDashData(info);
   state.lastData = d;
   renderDashboard(d);
-  if (info.traffic.rxBytes !== null && !state.speedState) {
-    state.speedState = { rxBytes: info.traffic.rxBytes, txBytes: info.traffic.txBytes,
-      ts: Date.now(), downEma: null, upEma: null };
-  }
 }
 function renderHuaweiCard(info, d) {
-  var health, pct, qualityText, chips;
-  if (info.optical && info.optical.rx !== null) {
-    health = C.opticalHealth(info.optical.rx); pct = health.pct;
-    qualityText = 'Fiber signal ' + health.label;
-    chips = [['Rx power', info.optical.rx.toFixed(2) + ' dBm'],
-             ['Tx power', info.optical.tx === null ? 'পাওয়া যায়নি' : info.optical.tx.toFixed(2) + ' dBm'],
+  var card = C.huaweiCardState(info, d);
+  var chips;
+  if (card.kind === 'optical') {
+    chips = [['RX POWER', info.optical.rx.toFixed(2) + ' dBm'],
+             ['TX POWER', info.optical.tx === null ? 'পাওয়া যায়নি' : info.optical.tx.toFixed(2) + ' dBm'],
              ['WAN IP', d.wanIp || 'পাওয়া যায়নি']];
-    $('cellLine').textContent = 'ভালো Rx: -22 থেকে -8 dBm' +
-      (info.optical.tempC !== null ? ' · 🌡 ' + Math.round(info.optical.tempC) + '°C' : '') +
+    $('cellLine').textContent = 'Fiber signal ' +
+      (card.pct >= 50 ? 'ভালো আছে ✅' : 'দেখুন ⚠️') +
+      (info.optical.tempC !== null && info.optical.tempC !== undefined
+        ? ' · 🌡 ' + Math.round(info.optical.tempC) + '°C' : '') +
       (info.device.ontStatus ? ' · PON ' + info.device.ontStatus : '');
-  } else if (info.dsl.snrDown !== null || info.dsl.downRate) {
-    health = C.dslHealth(info.dsl.snrDown); pct = health.pct;
-    qualityText = 'DSL line ' + health.label;
-    chips = [['Download sync', info.dsl.downRate || 'পাওয়া যায়নি'],
-             ['Upload sync', info.dsl.upRate || 'পাওয়া যায়নি'],
-             ['SNR', info.dsl.snrDown === null ? 'পাওয়া যায়নি' : info.dsl.snrDown + ' dB']];
+    $('ringLabel').textContent = 'Fiber signal';
+  } else if (card.kind === 'dsl') {
+    chips = [['DOWNLOAD SYNC', info.dsl.downRate || 'পাওয়া যায়নি'],
+             ['UPLOAD SYNC', info.dsl.upRate || 'পাওয়া যায়নি'],
+             ['WAN IP', d.wanIp || 'পাওয়া যায়নি']];
     $('cellLine').textContent = [info.dsl.mode, info.dsl.status,
+      info.dsl.snrDown !== null ? 'SNR ' + info.dsl.snrDown + ' dB' : '',
       info.dsl.attenDown !== null ? 'Attenuation ' + info.dsl.attenDown + ' dB' : '']
       .filter(Boolean).join(' · ');
+    $('ringLabel').textContent = 'DSL signal';
   } else {
-    health = { cls: d.online ? 'q-good' : 'q-unknown' };
-    pct = d.online ? 100 : null;
-    qualityText = d.online ? 'Internet চালু আছে' : 'তথ্য আনা যায়নি';
     chips = [['WAN IP', d.wanIp || 'পাওয়া যায়নি'],
              ['WAN ধরন', d.apn || 'পাওয়া যায়নি'],
-             ['Device', info.devices.length ? info.devices.length + ' টি' : 'পাওয়া যায়নি']];
-    $('cellLine').textContent = info.device.firmware ? 'Firmware ' + info.device.firmware : '';
+             ['DEVICE', info.devices.length ? info.devices.length + ' টি' : 'পাওয়া যায়নি']];
+    $('cellLine').textContent = card.kind === 'wan'
+      ? ('Connected device: ' + (info.devices.length || 'পাওয়া যায়নি') +
+         (info.device.uptime ? ' · Router চলছে: ' + info.device.uptime : ''))
+      : 'Router থেকে তথ্য আনা যায়নি — More → “সমস্যার তথ্য” দেখুন';
+    $('ringLabel').textContent = card.kind === 'wan' ? 'Internet' : 'তথ্য নেই';
   }
   $('sigTopLine').textContent = d.networkType + ' · ' + d.operator;
-  $('quality').textContent = qualityText;
-  $('signalCard').className = 'card signalcard ' + health.cls;
-  $('signalPct').textContent = pct === null ? '--%' : pct + '%';
-  $('ringFg').style.strokeDashoffset = String(245 - 245 * (pct === null ? 0 : pct) / 100);
+  $('quality').textContent = card.quality;
+  $('signalCard').className = 'card signalcard ' + card.cls;
+  $('signalPct').textContent = card.pct === null ? '--%' : card.pct + '%';
+  $('ringFg').style.strokeDashoffset =
+    String(282.7 - 282.7 * (card.pct === null ? 0 : card.pct) / 100);
   $('bars').innerHTML = '';
   $('barLabel').textContent = '';
   $('sinrLabel').textContent = chips[0][0]; $('sinrVal').textContent = chips[0][1];
   $('rsrpLabel').textContent = chips[1][0]; $('rsrpChip').textContent = chips[1][1];
   $('rsrqLabel').textContent = chips[2][0]; $('rsrqVal').textContent = chips[2][1];
-  $('dataState').textContent = d.online ? 'Internet চালু' : 'তথ্য আনা যায়নি';
-  $('dataState').className = 's' + (d.online ? ' on' : '');
-  $('sigQuality').textContent = qualityText;
+  $('dataState').textContent = d.online ? 'চালু আছে' : 'তথ্য আনা যায়নি';
+  $('dataState').className = 's' + (d.online ? '' : ' off');
+  $('sigQuality').textContent = card.quality;
   $('sigRsrp').textContent = chips[0][0] + ': ' + chips[0][1];
   $('sigSinr').textContent = chips[1][0] + ': ' + chips[1][1];
   $('sigRsrq').textContent = chips[2][0] + ': ' + chips[2][1];
 }
-async function loadHuaweiSpeed() {
-  var paths = C.HUAWEI_PAGES.filter(function (g) { return g.key === 'traffic'; })[0].paths
-    .concat(C.HUAWEI_PAGES.filter(function (g) { return g.key === 'wan'; })[0].paths);
-  for (var i = 0; i < paths.length; i++) {
-    var r = await http('GET', paths[i], null);
-    if (r.error || r.status !== 200 || !r.body) continue;
-    var info = C.parseHuaweiPages({ traffic: r.body });
-    if (info.traffic.rxBytes === null && info.traffic.txBytes === null) continue;
-    var res = C.speedSample(state.speedState,
-      { rxThrpt: null, txThrpt: null,
-        rxBytes: info.traffic.rxBytes, txBytes: info.traffic.txBytes }, Date.now());
-    state.speedState = res.state;
-    if (res.downMbps !== null || res.upMbps !== null) {
-      var d = state.lastData || {};
-      if (res.downMbps !== null) d.downMbps = res.downMbps;
-      if (res.upMbps !== null) d.upMbps = res.upMbps;
-      state.lastData = d;
-      state.history.down = C.pushHistory(state.history.down, res.downMbps, 40);
-      state.history.up = C.pushHistory(state.history.up, res.upMbps, 40);
-      $('downVal').textContent = C.formatSpeed(res.downMbps) || '--';
-      $('upVal').textContent = C.formatSpeed(res.upMbps) || '--';
-      $('sparkDown').setAttribute('points', C.sparklinePoints(state.history.down, 140, 34, 2));
-      $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
-    }
+/* Port cards (demo): Huawei DSL+LAN1-4 / ZTE Port1-2 with badges.
+   ZTE mode is view-only — no documented reversible goform write was
+   found, so no fake write button; Bengali note + warning instead. */
+function portRowHtml(c) {
+  var stateHtml = c.up === true
+    ? '<div class="st"><i></i>Connected</div>'
+    : c.up === false
+      ? '<div class="st"><i></i>খালি</div>'
+      : '<div class="st"><i></i>জানা নেই</div>';
+  var sp = [c.speed, c.duplex].filter(Boolean).join(' · ');
+  return '<div class="port' + (c.up ? ' on' : '') + (c.wan ? ' wan' : '') + '">' +
+    '<span class="p-icon">🔌</span><div class="p-main">' +
+    '<div class="p-name">' + esc(c.name) +
+    (c.badge ? ' <span class="' + (c.wan ? 'wan-badge' : 'lan-badge') + '">' +
+      esc(c.badge) + '</span>' : '') + '</div>' +
+    '<div class="p-meta">' + esc(c.meta || '') + '</div></div>' +
+    '<div class="p-state">' + stateHtml +
+    (sp ? '<div class="sp">' + esc(sp) + '</div>' : '') + '</div></div>';
+}
+function renderPorts(d) {
+  var list = $('portList'); if (!list) return;
+  if (state.model === 'huawei' && !state.demo) {
+    var cards = C.huaweiPortCards(huaweiInfo || {});
+    $('portSub').textContent = 'কোন port-এ কী লাগানো আছে · Huawei DG8245W2';
+    list.innerHTML = cards.map(portRowHtml).join('');
+    $('portModeBox').innerHTML = '';
+    $('portNote').innerHTML = '🌐 চিহ্ন দেওয়া port দিয়েই Internet (PPPoE) আসছে। ' +
+      '<b>সাবধান:</b> কোন port Internet-এর জন্য বেছে নেওয়া আছে তা বদলাতে হলে router-এর ' +
+      'website থেকে করুন — ভুল port বাছলে internet বন্ধ হয়ে যাবে।';
+    return;
+  }
+  var info = C.ztePortInfo(d || {});
+  $('portSub').textContent = 'কোন port WAN, কোনটা LAN · এখন: ' + info.modeLabel;
+  list.innerHTML = info.ports.map(function (p) {
+    return portRowHtml({ name: p.name, up: p.connected, wan: p.role === 'WAN' || p.role === 'Bridge',
+      badge: p.badge, meta: p.meta, speed: null, duplex: null });
+  }).join('');
+  var opts = [
+    { mode: 'cable', title: 'Port 1 = WAN · Port 2 = LAN',
+      sub: 'Cable Broadband — বাইরের internet Port 1 দিয়ে আসবে' },
+    { mode: 'wireless', title: 'দুই port-ই LAN',
+      sub: 'Wireless Broadband — internet আসবে SIM থেকে, দুই port-এই PC/router লাগানো যাবে' },
+    { mode: 'bridge', title: 'Bridge mode',
+      sub: 'বেছে নেওয়া port-এর device সরাসরি বাইরের IP পাবে, অন্য port/Wi-Fi-তে internet থাকবে না' }
+  ];
+  $('portModeBox').innerHTML =
+    '<div style="border-top:1px dashed var(--line);margin-top:13px;padding-top:12px">' +
+    '<b style="font-size:13.5px">⚙️ Port mode</b>' +
+    '<div class="muted" style="font-size:12px;line-height:1.55">এখন কোন mode আছে তা এখানে দেখা যাচ্ছে। ' +
+    'বদলানো app থেকে যাবে না (নিরাপদ command যাচাই করা যায়নি) — router-এর website ' +
+    '(browser-এ ' + esc(state.ip || '192.168.0.1') + ') থেকে বদলান।</div>' +
+    '<div class="mode-opts">' + opts.map(function (o) {
+      var sel = info.mode === o.mode;
+      return '<button type="button" class="mode-opt' + (sel ? ' sel' : '') +
+        '" onclick="zteModeTap()"><span class="radio"><i></i></span>' +
+        '<span><b>' + esc(o.title) + '</b><small>' + esc(o.sub) + '</small></span>' +
+        (sel ? '<span class="now">এখন এটা</span>' : '') + '</button>';
+    }).join('') + '</div></div>';
+  $('portNote').innerHTML = '<b>⚠️ সাবধান:</b> mode বদলালে router <b>restart</b> হবে, আর ভুল mode ' +
+    'বাছলে internet বন্ধ হয়ে যেতে পারে, এমনকি app দিয়ে router-এ ঢোকাও আটকে যেতে পারে। ' +
+    'তখন অন্য port / Wi-Fi দিয়ে ঢুকে আগের mode ফিরিয়ে আনতে হবে।';
+}
+function zteModeTap() {
+  toast('Mode বদলানো app থেকে যাবে না — router-এর website থেকে সাবধানে বদলান। উপরের সতর্কবার্তা পড়ুন।', 6000);
+}
+/* Live Huawei speed: eth-port counters first (WAN port), then WAN
+   traffic counters, then UPnP backup. Source changes reset the
+   baseline so counters are never mixed. */
+function applyHwSpeed(source, rxBytes, txBytes, wrap32) {
+  if (rxBytes === null || rxBytes === undefined ||
+      txBytes === null || txBytes === undefined) return false;
+  if (state.hwSpeedSource !== source) {
+    state.hwSpeedSource = source;
+    state.speedState = { rxBytes: rxBytes, txBytes: txBytes,
+      ts: Date.now(), downEma: null, upEma: null };
+    diag('Huawei speed উৎস', source);
     return true;
   }
+  var res = C.speedSample(state.speedState,
+    { rxThrpt: null, txThrpt: null, rxBytes: rxBytes, txBytes: txBytes,
+      wrap32: !!wrap32 }, Date.now());
+  state.speedState = res.state;
+  if (res.downMbps !== null || res.upMbps !== null) {
+    var d = state.lastData || {};
+    if (res.downMbps !== null) d.downMbps = res.downMbps;
+    if (res.upMbps !== null) d.upMbps = res.upMbps;
+    state.lastData = d;
+    state.history.down = C.pushHistory(state.history.down, res.downMbps, 40);
+    state.history.up = C.pushHistory(state.history.up, res.upMbps, 40);
+    $('downVal').textContent = C.formatSpeed(res.downMbps) || '--';
+    $('upVal').textContent = C.formatSpeed(res.upMbps) || '--';
+    $('sparkDown').setAttribute('points', C.sparklinePoints(state.history.down, 140, 34, 2));
+    $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
+  }
+  return true;
+}
+var upnpWaiters = {}, upnpSeq = 0;
+window.__upnpCb = function (id, rx, tx) {
+  var w = upnpWaiters[id]; if (!w) return; delete upnpWaiters[id];
+  w({ rxBytes: rx >= 0 ? rx : null, txBytes: tx >= 0 ? tx : null });
+};
+function upnpCounters() {
+  return new Promise(function (resolve) {
+    if (!window.Android || !Android.upnpCounters) {
+      resolve({ rxBytes: null, txBytes: null }); return;
+    }
+    var id = 'u' + (++upnpSeq);
+    upnpWaiters[id] = resolve;
+    Android.upnpCounters(id, state.ip);
+    setTimeout(function () {
+      if (upnpWaiters[id]) { delete upnpWaiters[id];
+        resolve({ rxBytes: null, txBytes: null }); }
+    }, 8000);
+  });
+}
+async function loadHuaweiSpeed() {
+  var links = huaweiLinks || [];
+  /* 1) Eth Port Information counters (~1 s delta) */
+  var ethPaths = huaweiCandidates('eth', links);
+  for (var i = 0; i < ethPaths.length; i++) {
+    var r = await http('GET', ethPaths[i], null, huaweiHeaders('/index.asp'));
+    if (r.error || r.status !== 200 || !r.body || !C.huaweiAcceptPage(r.body)) continue;
+    var info = C.parseHuaweiPages({ eth: r.body });
+    var wanPort = info.eth.filter(function (e) { return e.wan && e.up; })[0];
+    var upPorts = info.eth.filter(function (e) { return e.up && e.rxBytes !== null; });
+    var pick = wanPort || (upPorts.length === 1 ? upPorts[0] : null);
+    if (pick) return applyHwSpeed('eth:' + pick.name, pick.rxBytes, pick.txBytes, false);
+    if (upPorts.length > 1) {
+      /* No WAN badge: summing LAN ports would double-count; only use
+         the busiest port as an approximation source. */
+      upPorts.sort(function (a, b) { return (b.rxBytes || 0) - (a.rxBytes || 0); });
+      return applyHwSpeed('eth:' + upPorts[0].name,
+        upPorts[0].rxBytes, upPorts[0].txBytes, false);
+    }
+    break; /* page parsed but no counters: try traffic/UPnP */
+  }
+  /* 2) WAN traffic counters */
+  var trafficPaths = huaweiCandidates('traffic', links);
+  for (var j = 0; j < trafficPaths.length; j++) {
+    var tr = await http('GET', trafficPaths[j], null, huaweiHeaders('/index.asp'));
+    if (tr.error || tr.status !== 200 || !tr.body || !C.huaweiAcceptPage(tr.body)) continue;
+    var tinfo = C.parseHuaweiPages({ traffic: tr.body });
+    if (tinfo.traffic.rxBytes !== null && tinfo.traffic.txBytes !== null)
+      return applyHwSpeed('traffic', tinfo.traffic.rxBytes, tinfo.traffic.txBytes, false);
+    break;
+  }
+  /* 3) UPnP backup (throttled retries when unavailable) */
+  if (Date.now() < state.upnpNextTry) return false;
+  var up = await upnpCounters();
+  if (up.rxBytes !== null && up.txBytes !== null)
+    return applyHwSpeed('upnp', up.rxBytes, up.txBytes, true);
+  state.upnpNextTry = Date.now() + 60000;
+  diag('Huawei UPnP', 'পাওয়া যায়নি (১ মিনিট পর আবার চেষ্টা)');
   return false;
 }
+
 async function huaweiReboot() {
   var ok = await confirmBox('Huawei Router Reboot করবেন?',
     'Router বন্ধ হয়ে আবার চালু হবে। ১–২ মিনিট internet থাকবে না, সব device disconnect হবে।',
@@ -1901,8 +2328,11 @@ async function huaweiReboot() {
   if (!ok) return;
   for (var i = 0; i < C.HUAWEI_REBOOT_PAGES.length; i++) {
     var page = C.HUAWEI_REBOOT_PAGES[i];
-    var r = await http('GET', page, null);
+    var r = await http('GET', page, null, huaweiHeaders('/index.asp'));
+    diag('Huawei reboot খোঁজা', C.huaweiPageDiag('reboot', page, r)
+      .replace('reboot ' + page + ': ', page + ' '));
     if (r.error || r.status !== 200) continue;
+    if (C.classifyHuaweiPage(r.body) === 'login-page') continue;
     var token = C.parseHuaweiToken(r.body);
     diag('Huawei reboot page', page + ' token ' + (token ? 'পাওয়া গেছে' : 'নেই'));
     if (!token) continue;
@@ -2008,6 +2438,317 @@ function renderHuaweiMore(info) {
 }
 
 
+/* ---------- Speed Test (v1.8) ----------
+   Cloudflare default + LibreSpeed servers probed live (dead hidden).
+   Parallel connections, warmup excluded, data cap light ~30MB /
+   full ~100MB with Bengali warning + confirm. WebView fetch
+   streaming first; native HTTP bridge fallback on CORS/streaming
+   failure. Only speed-test traffic leaves the LAN — no router
+   password or personal data is sent. History stays on this phone. */
+function speedServerById(id) {
+  return C.SPEED_SERVERS.filter(function (s) { return s.id === id; })[0] ||
+    C.SPEED_SERVERS[0];
+}
+function speedUrls(server, bytes) {
+  if (server.kind === 'cloudflare') {
+    return { ping: server.base + '/__down?bytes=0',
+             down: server.base + '/__down?bytes=' + bytes,
+             up: server.base + '/__up' };
+  }
+  var ck = Math.max(1, Math.ceil(bytes / 1000000));
+  return { ping: server.base + '/' + server.ping,
+           down: server.base + '/' + server.dl + '?ckSize=' + ck,
+           up: server.base + '/' + server.ul };
+}
+function initSpeedTestUi() {
+  var sel = $('stServer');
+  if (sel && !sel.options.length) {
+    sel.innerHTML = C.SPEED_SERVERS.map(function (s) {
+      return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
+    }).join('');
+    sel.value = prefGet('speedServer') || 'cf-auto';
+    sel.onchange = function () { prefSet('speedServer', sel.value); };
+  }
+  setSpeedMode(prefGet('speedMode') === 'full' ? 'full' : 'light');
+  renderSpeedHistory();
+}
+function setSpeedMode(mode) {
+  state.speedTest.mode = mode;
+  prefSet('speedMode', mode);
+  $('stModeLight').classList.toggle('sel', mode === 'light');
+  $('stModeFull').classList.toggle('sel', mode === 'full');
+  $('stCapNote').textContent = mode === 'full' ? '100 MB data' : '30 MB data';
+}
+function stGauge(mbps) {
+  var frac = C.gaugeFraction(mbps);
+  $('stArc').style.strokeDashoffset = String(314.2 * (1 - frac));
+  $('stNeedle').style.transform = 'rotate(' + (frac * 180) + 'deg)';
+  $('stBig').textContent = mbps === null || mbps === undefined
+    ? '0.0' : (mbps < 10 ? mbps.toFixed(1) : String(Math.round(mbps)));
+}
+function stPhase(text, activeId) {
+  $('stPhase').textContent = text;
+  [['stResPing', 'ping'], ['stResDl', 'dl'], ['stResUl', 'ul']]
+    .forEach(function (pair) {
+      $(pair[0]).classList.toggle('active', pair[1] === activeId);
+    });
+}
+var speedWaiters = {}, speedSeq = 0;
+window.__speedCb = function (id, event, bytes, elapsedMs) {
+  var w = speedWaiters[id]; if (!w) return;
+  if (event === 'progress') w.onProgress(bytes);
+  else { delete speedWaiters[id]; w.done(bytes); }
+};
+function nativeSpeedTransfer(method, url, byteCount, onProgress) {
+  return new Promise(function (resolve) {
+    if (!window.Android || !Android.speedTransfer) { resolve(-1); return; }
+    var id = 's' + (++speedSeq);
+    speedWaiters[id] = { onProgress: onProgress || function () {},
+                         done: resolve };
+    Android.speedTransfer(id, method, url, byteCount);
+    setTimeout(function () {
+      if (speedWaiters[id]) { delete speedWaiters[id]; resolve(-1); }
+    }, 60000);
+  });
+}
+async function probeOne(server) {
+  var urls = speedUrls(server, 0);
+  try {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 5000);
+    var r = await fetch(urls.ping + (urls.ping.indexOf('?') >= 0 ? '&' : '?') +
+      'r=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (r.ok) { try { await r.text(); } catch (e) {} return true; }
+  } catch (e) { /* fall through to native */ }
+  var moved = await nativeSpeedTransfer('GET', urls.ping, 1024, null);
+  return moved >= 0;
+}
+async function probeSpeedServers() {
+  if (state.speedTest.probed || state.speedTest.running) return;
+  state.speedTest.probed = true;
+  var results = {};
+  var cfOk = await probeOne(speedServerById('cf-auto'));
+  results['cf-auto'] = cfOk; results['cf-dhaka'] = cfOk;
+  for (var i = 0; i < C.SPEED_SERVERS.length; i++) {
+    var s = C.SPEED_SERVERS[i];
+    if (s.kind === 'cloudflare') continue;
+    results[s.id] = await probeOne(s);
+  }
+  var alive = C.filterSpeedServers(C.SPEED_SERVERS, results);
+  var sel = $('stServer'), current = sel.value;
+  sel.innerHTML = alive.map(function (s) {
+    return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
+  }).join('');
+  sel.value = alive.some(function (s) { return s.id === current; })
+    ? current : 'cf-auto';
+  diag('Speed server probe', C.SPEED_SERVERS.map(function (s) {
+    return s.id + '=' + (results[s.id] ? 'চালু' : 'বন্ধ');
+  }).join(', '));
+}
+async function measurePing(server) {
+  var urls = speedUrls(server, 0), times = [];
+  for (var i = 0; i < 5; i++) {
+    var t0 = performance.now(), ok = false;
+    try {
+      var r = await fetch(urls.ping + (urls.ping.indexOf('?') >= 0 ? '&' : '?') +
+        'r=' + Date.now() + i, { cache: 'no-store' });
+      if (r.ok) { await r.text(); ok = true; }
+    } catch (e) { /* native below */ }
+    if (!ok) {
+      var moved = await nativeSpeedTransfer('GET', urls.ping, 1024, null);
+      ok = moved >= 0;
+    }
+    if (ok) times.push(performance.now() - t0);
+  }
+  return C.median(times);
+}
+async function nativeChunked(server, dir, byteCount, bump, signal) {
+  var moved = 0, chunkSize = dir === 'down' ? 1000000 : 524288;
+  while (moved < byteCount) {
+    if (signal && signal.aborted) return moved;
+    var n = Math.min(chunkSize, byteCount - moved);
+    var urls = speedUrls(server, n);
+    var base = moved;
+    var got = await nativeSpeedTransfer(dir === 'down' ? 'GET' : 'POST',
+      dir === 'down' ? urls.down : urls.up, n,
+      function (b) { bump(base + Math.min(b, n)); });
+    if (got < 0) return moved > 0 ? moved : -1;
+    moved += Math.min(got, n);
+    bump(moved);
+    if (got === 0) break;
+  }
+  return moved;
+}
+async function speedWorker(server, dir, byteCount, report, signal) {
+  var urls = speedUrls(server, byteCount);
+  var moved = 0;
+  function bump(n) { moved = n; report(moved); }
+  /* Upload progress is not visible via fetch: prefer native bridge. */
+  if (dir === 'up' && window.Android && Android.speedTransfer) {
+    var nm = await nativeChunked(server, dir, byteCount, bump, signal);
+    if (nm >= 0) return;
+  }
+  try {
+    if (dir === 'down') {
+      var r = await fetch(urls.down, { cache: 'no-store', signal: signal });
+      if (!r.ok || !r.body || !r.body.getReader) throw new Error('nostream');
+      var reader = r.body.getReader();
+      while (true) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        bump(moved + chunk.value.length);
+        if (moved >= byteCount) { try { await reader.cancel(); } catch (e) {} break; }
+      }
+      return;
+    }
+    /* Upload via fetch in counted chunks. */
+    var payload = new Uint8Array(262144);
+    while (moved < byteCount) {
+      var n = Math.min(payload.length, byteCount - moved);
+      var ur = await fetch(urls.up, { method: 'POST', cache: 'no-store',
+        body: payload.subarray(0, n), signal: signal });
+      if (!ur.ok) throw new Error('upfail');
+      try { await ur.text(); } catch (e) {}
+      bump(moved + n);
+    }
+  } catch (e) {
+    if (signal && signal.aborted) return;
+    if (moved > 0) return; /* partial data still counts */
+    /* CORS / streaming failure: native HTTP bridge fallback. */
+    await nativeChunked(server, dir, byteCount, bump, signal);
+  }
+}
+async function runSpeedPhase(server, plan, dir) {
+  var total = dir === 'down' ? plan.downBytes : plan.upBytes;
+  var conns = plan.connections;
+  var perConn = Math.ceil(total / conns);
+  var movedBy = new Array(conns).fill(0);
+  var samples = [{ t: Date.now(), bytes: 0 }];
+  var ctrl = new AbortController();
+  var started = Date.now();
+  var ticker = setInterval(function () {
+    var moved = movedBy.reduce(function (a, b) { return a + b; }, 0);
+    samples.push({ t: Date.now(), bytes: moved });
+    var live = C.speedFromSamples(samples, Math.min(plan.warmupMs,
+      (Date.now() - started) / 2));
+    if (live !== null) stGauge(live);
+    if (moved >= total || Date.now() - started >= plan.maxMs) ctrl.abort();
+  }, 150);
+  var workers = [];
+  for (var i = 0; i < conns; i++) {
+    (function (idx) {
+      workers.push(speedWorker(server, dir, perConn, function (n) {
+        movedBy[idx] = n;
+      }, ctrl.signal));
+    })(i);
+  }
+  /* Finish early once min time passed and enough data moved, so a
+     fast connection does not burn the whole cap. */
+  var early = setInterval(function () {
+    var moved = movedBy.reduce(function (a, b) { return a + b; }, 0);
+    if (Date.now() - started >= plan.minMs && moved >= total * 0.35)
+      ctrl.abort();
+  }, 250);
+  await Promise.all(workers);
+  clearInterval(ticker); clearInterval(early);
+  var movedTotal = movedBy.reduce(function (a, b) { return a + b; }, 0);
+  samples.push({ t: Date.now(), bytes: movedTotal });
+  var mbps = C.speedFromSamples(samples, plan.warmupMs);
+  if (mbps === null)
+    mbps = C.mbpsFromBytes(movedTotal, (Date.now() - started) / 1000);
+  return { mbps: mbps, bytes: movedTotal };
+}
+async function startSpeedTest() {
+  if (state.speedTest.running) return;
+  var server = speedServerById($('stServer').value);
+  var plan = C.speedTestPlan(state.speedTest.mode);
+  var capMb = Math.round(plan.capBytes / 1000000);
+  var ok = await confirmBox('Speed Test শুরু করবেন?',
+    'Server: ' + server.name + '\n' +
+    'প্রায় ' + capMb + ' MB data খরচ হতে পারে। Robi SIM-এর internet হলে ' +
+    'data কাটবে — বাসার Wi-Fi / fiber-এ করাই ভালো।' +
+    (state.demo ? '\n\nDemo mode হলেও এটা আসল test — আসল data খরচ হবে।' : ''),
+    'হ্যাঁ, শুরু করুন', false);
+  if (!ok) return;
+  state.speedTest.running = true;
+  var btn = $('stStart');
+  btn.disabled = true; btn.textContent = '⏳ Test চলছে…';
+  $('stPing').textContent = '--'; $('stDl').textContent = '--';
+  $('stUl').textContent = '--'; stGauge(0);
+  try {
+    stPhase('Ping মাপা হচ্ছে…', 'ping');
+    var ping = await measurePing(server);
+    $('stPing').textContent = ping === null ? '--' : String(Math.round(ping));
+    stPhase('⬇ Download মাপা হচ্ছে…', 'dl');
+    var down = await runSpeedPhase(server, plan, 'down');
+    $('stDl').textContent = down.mbps === null ? '--'
+      : (down.mbps < 10 ? down.mbps.toFixed(1) : String(Math.round(down.mbps)));
+    stGauge(down.mbps || 0);
+    stPhase('⬆ Upload মাপা হচ্ছে…', 'ul');
+    var up = await runSpeedPhase(server, plan, 'up');
+    $('stUl').textContent = up.mbps === null ? '--'
+      : (up.mbps < 10 ? up.mbps.toFixed(1) : String(Math.round(up.mbps)));
+    stGauge(up.mbps || 0);
+    if (down.mbps === null && up.mbps === null) {
+      stPhase('Test হয়নি — internet আছে কিনা দেখে আবার চেষ্টা করুন', null);
+      toast('Speed Test হয়নি। Internet connection দেখুন।', 5200);
+      return;
+    }
+    var verdict = C.speedVerdict(down.mbps, ping);
+    stPhase('শেষ! Download ' + $('stDl').textContent + ' Mbps — ' +
+      verdict.label, null);
+    var entry = { ts: Date.now(), server: server.name, serverId: server.id,
+      ping: ping === null ? null : Math.round(ping),
+      down: down.mbps === null ? null : Math.round(down.mbps * 10) / 10,
+      up: up.mbps === null ? null : Math.round(up.mbps * 10) / 10,
+      mode: plan.mode };
+    var hist = [];
+    try { hist = JSON.parse(prefGet('speedHistory') || '[]'); } catch (e) {}
+    prefSet('speedHistory', JSON.stringify(C.mergeSpeedHistory(hist, entry, 30)));
+    renderSpeedHistory();
+    diag('Speed test', server.id + ' ping=' + entry.ping +
+      ' down=' + entry.down + ' up=' + entry.up);
+  } finally {
+    state.speedTest.running = false;
+    btn.disabled = false; btn.textContent = '▶ আবার Speed Test করুন';
+  }
+}
+function renderSpeedHistory() {
+  var box = $('stHistory'); if (!box) return;
+  var hist = [];
+  try { hist = JSON.parse(prefGet('speedHistory') || '[]'); } catch (e) {}
+  if (!hist.length) {
+    box.innerHTML = '<p class="muted">এখনো কোনো test করা হয়নি। উপরের Start চাপলেই প্রথম হিসাব এখানে থাকবে।</p>';
+    return;
+  }
+  var recent = hist.slice(0, 7).slice().reverse();
+  var maxDown = Math.max.apply(null, recent.map(function (e) { return e.down || 0; }).concat([1]));
+  var graph = '<div class="hist-graph">' + recent.map(function (e) {
+    var h = Math.max(4, Math.round((e.down || 0) / maxDown * 52));
+    var good = C.speedVerdict(e.down, e.ping).good;
+    var when = new Date(e.ts);
+    var label = when.toLocaleTimeString([], { hour: 'numeric' });
+    return '<div class="col' + (good ? '' : ' low') + '"><i style="height:' +
+      h + 'px"></i><span>' + esc(label) + '</span></div>';
+  }).join('') + '</div>';
+  var list = '<div class="hist-list">' + hist.slice(0, 10).map(function (e) {
+    var verdict = C.speedVerdict(e.down, e.ping);
+    var when = new Date(e.ts).toLocaleString([], {
+      day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return '<div class="hist-row"><div class="h-main">' +
+      '<div class="h-when">' + esc(when) + '</div>' +
+      '<div class="h-meta">' + esc(e.server || '') + ' · Ping ' +
+      (e.ping === null || e.ping === undefined ? '--' : e.ping) + ' ms · ⬆ ' +
+      (e.up === null || e.up === undefined ? '--' : e.up) + ' Mbps</div></div>' +
+      '<div class="h-speed"><b>⬇ ' +
+      (e.down === null || e.down === undefined ? '--' : e.down) + ' Mbps</b>' +
+      '<span class="' + (verdict.good ? 'good-badge' : 'bad-badge') + '">' +
+      verdict.label + '</span></div></div>';
+  }).join('') + '</div>';
+  box.innerHTML = graph + list;
+}
+
 /* ---------- demo ---------- */
 function startDemo() {
   state.demo = true;
@@ -2029,7 +2770,9 @@ function demoDashboard() {
     downMbps: '24.6', upMbps: '8.2',
     sessionBytes: 1258291200, sessionDown: 1073741824, sessionUp: 184549376,
     monthBytes: 48318382080, monthDown: 42949672960, monthUp: 5368709120,
-    apn: 'demo.apn', bearer: 'WL_AND_5G', staNum: 3 };
+    apn: 'demo.apn', bearer: 'WL_AND_5G', staNum: 3,
+    opmsWanMode: 'PPPOE', opmsWanAutoMode: '', pppoeStatus: 'connected',
+    dhcpWanStatus: '', staticWanStatus: '' };
 }
 function demoDevices() {
   return [
@@ -2056,7 +2799,7 @@ function demoSms() {
 
 
 /* ---------- GitHub update (v1.6) ---------- */
-var APP_VERSION_CODE = 8;
+var APP_VERSION_CODE = 9;
 var updateWaiters = {}, updateSeq = 0, pendingUpdate = null;
 window.__updateCb = function (id, ok, body, error) {
   var w = updateWaiters[id]; if (!w) return; delete updateWaiters[id];
@@ -2095,7 +2838,7 @@ async function checkUpdate(manual) {
   var info = C.parseVersionJson(r.body);
   if (!info) { if (manual) toast('Update-এর তথ্য পড়া যায়নি।'); return; }
   if (!C.androidUpdateAvailable(info, APP_VERSION_CODE)) {
-    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.7)। ✅';
+    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.8)। ✅';
     if (manual) toast('আপনার app-ই সর্বশেষ version। ✅');
     return;
   }
@@ -2128,7 +2871,7 @@ $('username').value = prefGet('username') || 'admin';
 selectModel(prefGet('model') === 'huawei' ? 'huawei' : 'zte');
 if (/[?&]demo=1/.test(location.search)) {
   startDemo();
-  var tabMatch = location.search.match(/[?&]tab=(home|signal|devices|sms|more)/);
+  var tabMatch = location.search.match(/[?&]tab=(home|speed|signal|devices|sms|more)/);
   if (tabMatch) showTab(tabMatch[1]);
 }
 </script>

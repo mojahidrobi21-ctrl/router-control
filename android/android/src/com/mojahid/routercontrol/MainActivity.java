@@ -53,7 +53,7 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 public class MainActivity extends Activity {
     private WebView web;
-    private final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private final ExecutorService pool = Executors.newFixedThreadPool(10);
     private RouterHttp client;
     private String clientHost;
 
@@ -275,6 +275,48 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     updateCb(id, false, "", "error");
                 }
+            });
+        }
+
+        // ---- v1.8 UPnP counters (Huawei backup speed, LAN only) ----
+        private UpnpClient upnp;
+        private String upnpHost;
+
+        @JavascriptInterface
+        public void upnpCounters(final String id, final String host) {
+            pool.execute(() -> {
+                long rx = -1, tx = -1;
+                try {
+                    synchronized (MainActivity.this) {
+                        if (upnp == null || !host.equals(upnpHost)) {
+                            upnp = new UpnpClient(host);
+                            upnpHost = host;
+                        }
+                    }
+                    UpnpClient.Counters c = upnp.fetchCounters();
+                    if (c != null) { rx = c.rxBytes; tx = c.txBytes; }
+                } catch (Exception ignored) { }
+                final String js = "window.__upnpCb(" + JSONObject.quote(id)
+                        + "," + rx + "," + tx + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            });
+        }
+
+        // ---- v1.8 Speed Test native fallback (allowlisted hosts) ----
+        @JavascriptInterface
+        public void speedTransfer(final String id, final String method,
+                                  final String url, final long byteCount) {
+            pool.execute(() -> {
+                long moved = SpeedHttp.transfer(method, url, byteCount,
+                    (bytes, elapsedMs) -> {
+                        final String js = "window.__speedCb("
+                                + JSONObject.quote(id) + ",'progress',"
+                                + bytes + "," + elapsedMs + ")";
+                        runOnUiThread(() -> web.evaluateJavascript(js, null));
+                    });
+                final String js = "window.__speedCb(" + JSONObject.quote(id)
+                        + ",'done'," + moved + ",0)";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
             });
         }
 

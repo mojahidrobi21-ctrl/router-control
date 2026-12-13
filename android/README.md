@@ -6,8 +6,8 @@ Rebuilt from scratch (2026-12-14) replacing his old app.
 - **ZTE MC801A** (5G CPE, Robi SIM) — full control
 - **Huawei DG8245W2** (ONT/router) — best-effort read-only status
 
-Package `com.mojahid.routercontrol`, versionName 1.5 (versionCode 6), minSdk 24.
-APK: `~/workspace/your_files/router-control/RouterControl-v1.5.apk`
+Package `com.mojahid.routercontrol`, versionName 1.8 (versionCode 9), minSdk 24.
+APK: `~/workspace/your_files/router-control/RouterControl-v1.8.apk`
 (v1.1/v1.2 kept separately — Mojahid confirmed 2026-12-14 that v1.1 ZTE
 login works on his real MC801A; v1.2/v1.3 preserve that login flow.)
 Same signing key as v1.0–v1.4, so v1.5 installs over them.
@@ -468,3 +468,38 @@ View-only (no verified command): Wi-Fi password change, WAN/PPPoE edit,
 firewall/QoS/UPnP/MAC filter/port forwarding, DHCP edit, admin password,
 config backup, factory reset — Bengali notes point to router web page.
 Not present on this model: SIM/SMS, band lock/preset, mobile-data toggle.
+
+
+## v1.8 — modern Home/Login, Huawei data fix, ports, Speed Test
+
+- Home/Login match the approved demo: gradient hero card with % ring +
+  info chips, 4-across quick actions, glass cards, sparkline speed
+  cards, data progress; login card with router pills, IP/password
+  (show/hide), big gradient Connect, Demo button, Developer: Mujahid.
+  Dark/light, compact, simple Bengali.
+- Huawei fix: HTML-shell/login pages are rejected (no longer break on
+  first HTTP 200); fallback + menu-discovered paths are tried until
+  parseable data; Eth Port Information column-table parser (port /
+  Full-Half / speed / Up-Down / RX-TX bytes+packets) drives live speed
+  from counter deltas; UPnP WANCommonInterfaceConfig
+  GetTotalBytesReceived/Sent is the backup speed source (SSDP + SOAP,
+  32-bit wrap handling, router host only); honest ring (`--%`,
+  "তথ্য পাওয়া যায়নি", never fake 100%); per-page diagnostics (HTTP
+  status, format, key names only — no values/serial/IP/MAC); per-page
+  Referer; session expiry triggers exactly one re-login.
+- Port cards: Huawei DSL + LAN1–LAN4 (green/grey, speed, duplex, 🌐
+  badge on the PPPoE/WAN port); ZTE Port 1/Port 2 WAN/LAN badges from
+  `opms_wan_mode`/`opms_wan_auto_mode`/`pppoe_status`/
+  `dhcp_wan_status`/`wan_ipaddr`, mode Wireless/Cable/Bridge.
+  Mode change is **view-only**: no documented reversible goform write
+  was found, so the app shows a Bengali note to use the router website
+  plus a warning — no fake write.
+- Speed Test screen: Cloudflare default (`__down?bytes=`, `__up`,
+  ping = median of `bytes=0` probes), server select (Cloudflare
+  auto/Dhaka + LibreSpeed Bangalore/Singapore/Frankfurt probed live,
+  dead hidden), demo gauge, 4–6 parallel connections, warmup
+  excluded, data cap light ~30 MB / full ~100 MB with Bengali warning
+  + confirm, local history (time/server/ping/down/up + graph +
+  ভালো/খারাপ badge). WebView fetch streaming with native HTTP bridge
+  fallback (allowlisted hosts only). Only speed-test traffic leaves
+  the LAN; no router password/personal data is sent.

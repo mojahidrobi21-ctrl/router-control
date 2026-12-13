@@ -1,9 +1,9 @@
 {
   "android": {
-    "versionName": "1.7",
-    "versionCode": 8,
-    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.7.apk.b64",
-    "notesBn": "Huawei DG8245W2-এর full support: Fiber/DSL signal, WAN IP, connected device, Wi-Fi তথ্য, live speed আর Reboot এখন Huawei-তেও কাজ করবে।"
+    "versionName": "1.8",
+    "versionCode": 9,
+    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.8.apk.b64",
+    "notesBn": "নতুন modern Home + Login design, Huawei-র তথ্য (WAN IP, device, live speed) ঠিক করা, দুই router-এরই Port অবস্থা, আর নতুন Speed Test screen (server বেছে speed মাপা + আগের হিসাব)।"
   },
   "ios": {
     "version": "1.4",

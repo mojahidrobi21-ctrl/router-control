@@ -418,6 +418,37 @@ console.log('core.test.js v1.2 additions: PASSED');
   assert.ok(spd.downMbps > 9 && spd.downMbps < 11, 'down ~10Mbps: ' + spd.downMbps);
   console.log('core.test.js v1.7 Huawei additions: PASSED');
 
+  // v1.8-local: page classification + safe diagnostics + honest ring
+  assert.strictEqual(C.classifyHuaweiPage(''), 'empty');
+  assert.strictEqual(C.classifyHuaweiPage('<html><form>PassWord login.asp</form>'), 'login-page');
+  assert.strictEqual(C.classifyHuaweiPage('var a=new stWanInfo("x");'), 'js-record');
+  assert.strictEqual(C.classifyHuaweiPage('{"WanIP":"1.2.3.4"}'), 'json');
+  assert.strictEqual(C.classifyHuaweiPage('<Optic><RxPower>-20</RxPower></Optic>'), 'xml');
+  assert.strictEqual(C.classifyHuaweiPage('<html><frameset><frame></frameset>'), 'html-shell');
+  const diagLine = C.huaweiPageDiag('wan', '/html/bbsp/wan/wan.asp',
+    { status: 200, body: 'var a=new stWanInfo("INTERNET","103.9.9.9");', meta: { bodyBytes: 44 } });
+  assert.ok(diagLine.indexOf('format:js-record') >= 0 && diagLine.indexOf('stWanInfo') >= 0);
+  assert.ok(diagLine.indexOf('103.9.9.9') < 0, 'diagnostics must not contain values');
+  // nested parens in quoted ctor args + embedded JSON pairs
+  const nested = C.parseHuaweiPages({ wan:
+    'var a=new stWanInfo("INTERNET (main)","PPPoE","103.1.2.3"); var j={"WanIP":"103.4.5.6"};' });
+  assert.strictEqual(nested.wan[0].ip, '103.1.2.3');
+  assert.strictEqual(nested.wan[0].type, 'PPPoE');
+  // honest ring: no data -> no fake 100%
+  assert.strictEqual(C.huaweiCardState({}, {}).pct, null);
+  assert.strictEqual(C.huaweiCardState({}, {}).quality, 'তথ্য পাওয়া যায়নি');
+  assert.strictEqual(C.huaweiCardState({ wan: [{ ip: '1.2.3.4' }] }, {}).pct, null);
+  assert.ok(C.huaweiCardState({ optical: { rx: -17 } }, {}).pct > 0);
+  console.log('core.test.js v1.8-local Huawei diag/honest-ring: PASSED');
+  const ethInfo = C.parseHuaweiPages({ eth:
+    'var a=new stEthInfo("LAN1","Full-duplex","1000 Mbit/s","Up","408164289","1872295","5748931004","4754511");' +
+    'var b=new stEthInfo("LAN3","--","--","Down","0","0","0","0");' });
+  assert.strictEqual(ethInfo.eth[0].up, true);
+  assert.strictEqual(ethInfo.eth[0].speed, '1 Gbps');
+  assert.strictEqual(ethInfo.eth[0].duplex, 'Full Duplex');
+  assert.strictEqual(ethInfo.eth[1].up, false);
+  assert.strictEqual(ethInfo.eth[1].speed, null);
+  console.log('core.test.js v1.8-local eth port: PASSED');
 })().catch(e => { console.error(e); process.exit(1); });
 
 /* ---- v1.4: devices / SMS / info parsers + command builders ---- */
@@ -678,4 +709,165 @@ console.log('core.test.js v1.2 additions: PASSED');
   assert.ok(spd.downMbps > 9 && spd.downMbps < 11, 'down ~10Mbps: ' + spd.downMbps);
   console.log('core.test.js v1.7 Huawei additions: PASSED');
 
+  // v1.8-local: page classification + safe diagnostics + honest ring
+  assert.strictEqual(C.classifyHuaweiPage(''), 'empty');
+  assert.strictEqual(C.classifyHuaweiPage('<html><form>PassWord login.asp</form>'), 'login-page');
+  assert.strictEqual(C.classifyHuaweiPage('var a=new stWanInfo("x");'), 'js-record');
+  assert.strictEqual(C.classifyHuaweiPage('{"WanIP":"1.2.3.4"}'), 'json');
+  assert.strictEqual(C.classifyHuaweiPage('<Optic><RxPower>-20</RxPower></Optic>'), 'xml');
+  assert.strictEqual(C.classifyHuaweiPage('<html><frameset><frame></frameset>'), 'html-shell');
+  const diagLine = C.huaweiPageDiag('wan', '/html/bbsp/wan/wan.asp',
+    { status: 200, body: 'var a=new stWanInfo("INTERNET","103.9.9.9");', meta: { bodyBytes: 44 } });
+  assert.ok(diagLine.indexOf('format:js-record') >= 0 && diagLine.indexOf('stWanInfo') >= 0);
+  assert.ok(diagLine.indexOf('103.9.9.9') < 0, 'diagnostics must not contain values');
+  // nested parens in quoted ctor args + embedded JSON pairs
+  const nested = C.parseHuaweiPages({ wan:
+    'var a=new stWanInfo("INTERNET (main)","PPPoE","103.1.2.3"); var j={"WanIP":"103.4.5.6"};' });
+  assert.strictEqual(nested.wan[0].ip, '103.1.2.3');
+  assert.strictEqual(nested.wan[0].type, 'PPPoE');
+  // honest ring: no data -> no fake 100%
+  assert.strictEqual(C.huaweiCardState({}, {}).pct, null);
+  assert.strictEqual(C.huaweiCardState({}, {}).quality, 'তথ্য পাওয়া যায়নি');
+  assert.strictEqual(C.huaweiCardState({ wan: [{ ip: '1.2.3.4' }] }, {}).pct, null);
+  assert.ok(C.huaweiCardState({ optical: { rx: -17 } }, {}).pct > 0);
+  console.log('core.test.js v1.8-local Huawei diag/honest-ring: PASSED');
+  const ethInfo = C.parseHuaweiPages({ eth:
+    'var a=new stEthInfo("LAN1","Full-duplex","1000 Mbit/s","Up","408164289","1872295","5748931004","4754511");' +
+    'var b=new stEthInfo("LAN3","--","--","Down","0","0","0","0");' });
+  assert.strictEqual(ethInfo.eth[0].up, true);
+  assert.strictEqual(ethInfo.eth[0].speed, '1 Gbps');
+  assert.strictEqual(ethInfo.eth[0].duplex, 'Full Duplex');
+  assert.strictEqual(ethInfo.eth[1].up, false);
+  assert.strictEqual(ethInfo.eth[1].speed, null);
+  console.log('core.test.js v1.8-local eth port: PASSED');
 })().catch(e => { console.error(e); process.exit(1); });
+
+// ---- v1.8 additions ----
+(function () {
+  // shell/login rejection: first HTTP 200 must not shadow fallbacks
+  assert.strictEqual(C.huaweiAcceptPage(
+    '<html><frameset><frame src="/html/menu.asp"></frameset></html>'), false);
+  assert.strictEqual(C.huaweiAcceptPage(
+    '<html><form action="login.asp">UserName PassWord</form></html>'), false);
+  assert.strictEqual(C.huaweiAcceptPage(
+    '<html><body>Welcome menu Home Status Advanced</body></html>'), false);
+  assert.strictEqual(C.huaweiAcceptPage(''), false);
+  assert.strictEqual(C.huaweiAcceptPage(
+    'var a=new stWanInfo("INTERNET","PPPoE","103.1.2.3");'), true);
+  assert.strictEqual(C.huaweiAcceptPage(
+    '<table><tr><td>Port 1</td><td>Full-duplex</td><td>1000 Mbit/s</td>' +
+    '<td>Up</td><td>1000</td><td>10</td><td>2000</td><td>20</td></tr></table>'), true);
+  assert.strictEqual(C.classifyHuaweiPage(
+    '<html><frameset><frame></frameset><td>x</td></html>'), 'html-shell');
+  // menu link discovery
+  const links = C.extractHuaweiLinks(
+    '<a href="/html/bbsp/ethinfo/ethinfo.asp">Eth</a>' +
+    '<a href="../wan/waninfo.asp">WAN</a>' +
+    '<a href="/login.asp">login</a><a href="javascript:void(0)">x</a>' +
+    'var u="/html/amp/wlanbasic/WlanBasic.asp";', '/html/menu.asp');
+  assert.ok(links.includes('/html/bbsp/ethinfo/ethinfo.asp'));
+  assert.ok(links.includes('/wan/waninfo.asp'));
+  assert.ok(!links.some(l => /login/.test(l)));
+  assert.deepStrictEqual(C.huaweiDiscoveredPaths(links, 'eth'),
+    ['/html/bbsp/ethinfo/ethinfo.asp']);
+  assert.strictEqual(C.huaweiSessionExpired(
+    ['login-page', 'login-page', 'html-shell']), true);
+  assert.strictEqual(C.huaweiSessionExpired(['js-record', 'login-page']), false);
+  // eth column table: bytes/packets in the right slots
+  const eth = C.parseEthPortTable(
+    '<table><tr><th>Port</th><th>Mode</th><th>Speed</th><th>Link</th>' +
+    '<th>RX Bytes</th><th>RX Packets</th><th>TX Bytes</th><th>TX Packets</th></tr>' +
+    '<tr><td>Port 2</td><td>Full-duplex</td><td>100 Mbit/s</td><td>Up</td>' +
+    '<td>408,164,289</td><td>1,872,295</td><td>5,748,931,004</td><td>4,754,511</td></tr>' +
+    '<tr><td>Port 3</td><td>Half-duplex</td><td>10 Mbit/s</td><td>Up</td>' +
+    '<td>5000</td><td>50</td><td>6000</td><td>60</td></tr>' +
+    '<tr><td>Port 4</td><td>--</td><td>--</td><td>Down</td>' +
+    '<td>0</td><td>0</td><td>0</td><td>0</td></tr></table>');
+  assert.strictEqual(eth.length, 3);
+  assert.strictEqual(eth[0].name, 'LAN2');
+  assert.strictEqual(eth[0].speed, '100 Mbps');
+  assert.strictEqual(eth[0].duplex, 'Full Duplex');
+  assert.strictEqual(eth[0].rxBytes, 408164289);
+  assert.strictEqual(eth[0].rxPackets, 1872295);
+  assert.strictEqual(eth[0].txBytes, 5748931004);
+  assert.strictEqual(eth[0].txPackets, 4754511);
+  assert.strictEqual(eth[1].duplex, 'Half Duplex');
+  assert.strictEqual(eth[2].up, false);
+  assert.strictEqual(eth[2].speed, null);
+  // eth record counters positional (rxB,rxP,txB,txP) + WAN badge from binding
+  const hwPorts = C.parseHuaweiPages({
+    wan: 'var w=new stWanInfo("INTERNET_R_VID_100","PPPoE","103.1.2.3","LAN1","Connected");',
+    eth: 'var a=new stEthInfo("LAN1","Full-duplex","1000 Mbit/s","Up","408164289","1872295","5748931004","4754511");'
+  });
+  assert.strictEqual(hwPorts.eth[0].txBytes, 5748931004);
+  assert.strictEqual(hwPorts.eth[0].wan, true);
+  const cards = C.huaweiPortCards(hwPorts);
+  assert.strictEqual(cards.length, 4);
+  assert.strictEqual(cards[0].wan, true);
+  assert.strictEqual(cards[1].up, null); // unknown, never invented
+  // UPnP SOAP parser + control URL + 32-bit wrap
+  assert.ok(C.upnpSoapRequest('GetTotalBytesReceived')
+    .includes('WANCommonInterfaceConfig:1'));
+  const up = C.parseUpnpCounters(
+    '<u:GetTotalBytesReceivedResponse><NewTotalBytesReceived>4294967000' +
+    '</NewTotalBytesReceived></u:GetTotalBytesReceivedResponse>');
+  assert.strictEqual(up.rxBytes, 4294967000);
+  assert.strictEqual(C.parseUpnpControlUrl(
+    '<service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>' +
+    '<controlURL>/upnp/ip</controlURL></service>' +
+    '<service><serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType>' +
+    '<controlURL>/upnp/common</controlURL></service>'), '/upnp/common');
+  assert.strictEqual(C.counterDelta(4294967000, 1000, 32), 1296);
+  assert.strictEqual(C.counterDelta(5000, 1000, 32), null); // reset, not wrap
+  assert.ok(Math.abs(C.counterDeltaMbps(0, 1250000, 1, 0) - 10) < 0.01);
+  // speed dt cap raised: 4s counter gap still yields a rate
+  const slow = C.speedSample(
+    { rxBytes: 0, txBytes: 0, ts: 1000, downEma: null, upEma: null },
+    { rxThrpt: null, txThrpt: null, rxBytes: 5000000, txBytes: 0 }, 5000);
+  assert.ok(slow.downMbps > 9 && slow.downMbps < 11);
+  // ZTE port mode display (view-only)
+  const cable = C.ztePortInfo({ opmsWanMode: 'PPPOE', pppoeStatus: 'connected' });
+  assert.strictEqual(cable.mode, 'cable');
+  assert.strictEqual(cable.ports[0].role, 'WAN');
+  assert.strictEqual(cable.ports[0].connected, true);
+  assert.strictEqual(cable.ports[1].role, 'LAN');
+  assert.strictEqual(cable.writable, false);
+  const wireless = C.ztePortInfo({ opmsWanMode: 'AUTO', opmsWanAutoMode: '1',
+    pppoeStatus: 'disconnected', dhcpWanStatus: 'disconnected' });
+  assert.strictEqual(wireless.mode, 'wireless');
+  assert.ok(wireless.ports.every(p => p.role === 'LAN'));
+  const bridge = C.ztePortInfo({ opmsWanMode: 'BRIDGE' });
+  assert.strictEqual(bridge.mode, 'bridge');
+  assert.strictEqual(C.ztePortInfo({}).mode, 'unknown');
+  const dash = C.parseZteDashboard({ opms_wan_mode: 'PPPOE',
+    pppoe_status: 'connected', wan_ipaddr: '103.1.2.3' });
+  assert.strictEqual(dash.opmsWanMode, 'PPPOE');
+  assert.ok(C.ZTE_DASH_BATCHES.some(b => b.cmds.includes('opms_wan_mode')));
+  // speed test math / history / probe filtering (mocked network values)
+  assert.strictEqual(C.median([10, 30, 20, 100, 12]), 20);
+  assert.strictEqual(C.median([]), null);
+  assert.ok(Math.abs(C.mbpsFromBytes(12500000, 10) - 10) < 0.01);
+  const samples = [ { t: 0, bytes: 0 }, { t: 1000, bytes: 100000 },
+    { t: 2000, bytes: 1350000 }, { t: 3000, bytes: 2600000 } ];
+  const mbps = C.speedFromSamples(samples, 1000); // warmup excluded
+  assert.ok(mbps > 9.5 && mbps < 10.5, 'warmup-excluded mbps ' + mbps);
+  assert.strictEqual(C.speedTestPlan('light').capBytes, 30000000);
+  assert.strictEqual(C.speedTestPlan('full').capBytes, 100000000);
+  assert.ok(C.speedTestPlan('light').connections >= 4);
+  assert.ok(C.speedTestPlan('full').connections <= 6);
+  assert.strictEqual(C.gaugeFraction(0), 0);
+  assert.ok(C.gaugeFraction(50) > 0.5 && C.gaugeFraction(50) < 1);
+  assert.strictEqual(C.speedVerdict(48.6, 18).label, 'ভালো ছিল');
+  assert.strictEqual(C.speedVerdict(9.8, 64).label, 'খারাপ ছিল');
+  let hist = C.mergeSpeedHistory([], { ts: 1000, down: 10 }, 30);
+  hist = C.mergeSpeedHistory(hist, { ts: 2000, down: 20 }, 30);
+  assert.strictEqual(hist[0].ts, 2000);
+  assert.strictEqual(hist.length, 2);
+  const alive = C.filterSpeedServers(C.SPEED_SERVERS,
+    { 'cf-auto': true, 'cf-dhaka': true, 'ls-bangalore': false,
+      'ls-singapore': true, 'ls-frankfurt': false });
+  assert.deepStrictEqual(alive.map(s => s.id),
+    ['cf-auto', 'cf-dhaka', 'ls-singapore']);
+  assert.strictEqual(C.SPEED_SERVERS[0].kind, 'cloudflare');
+  console.log('core.test.js v1.8 additions: PASSED');
+})();

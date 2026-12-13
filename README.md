@@ -19,8 +19,8 @@ A router-control app for the ZTE MC801A and Huawei DG8245W2 — Android APK + iP
 
 ## বর্তমান version / Current versions
 
-- Android: **v1.6** (versionCode 7) — `releases/RouterControl-v1.6.apk.b64`
-- iOS: **v1.3** (Scriptable) — `releases/RouterControl.js` / `releases/RouterControl.scriptable`
+- Android: **v1.8** (versionCode 9) — `releases/RouterControl-v1.8.apk.b64`
+- iOS: **v1.4** (Scriptable) — `releases/RouterControl.js` / `releases/RouterControl.scriptable`
 
 ## গঠন / Layout
 
