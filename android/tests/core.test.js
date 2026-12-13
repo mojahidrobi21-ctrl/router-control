@@ -353,6 +353,71 @@ console.log('core.test.js v1.2 additions: PASSED');
   assert.strictEqual(C.deriveMbps(null, 1000, 100, 2000), null);
 
   console.log('core.test.js v1.3 additions: PASSED');
+  // v1.7 Huawei DG8245W2 parsers
+  const hwInfo = C.parseHuaweiPages({
+    device: '<script>var OntSN = "HWTC12345678";</script>' +
+      '<table><tr><td>Device Type</td><td>DG8245W2</td></tr>' +
+      '<tr><td>Software Version</td><td>V100R019C10</td></tr>' +
+      '<tr><td>Hardware Version</td><td>10A</td></tr>' +
+      '<tr><td>ONT Registration Status</td><td>ONLINE</td></tr>' +
+      '<tr><td>CPU Usage</td><td>23%</td></tr></table>',
+    optical: 'var opticInfos = new Array(new stOpticInfo(' +
+      '"InternetGatewayDevice.X_HW_DEBUG.AMP.Optic","2.08","-19.50","3300","43","11"),null);',
+    wan: 'var w = new Array(new stWanInfo("InternetGatewayDevice.WANDevice.1",' +
+      '"1_INTERNET_R_VID_100","Connected","203.0.113.7","PPPoE"),null);' +
+      '<table><tr><td>Gateway</td><td>203.0.113.1</td></tr>' +
+      '<tr><td>Primary DNS</td><td>8.8.8.8</td></tr></table>',
+    devices: 'var u = new Array(new stUserDevInfo("InternetGatewayDevice.LANDevice.1.Hosts.Host.1",' +
+      '"Mojahid-Phone","192.168.1.5","AA:BB:CC:DD:EE:01","WLAN","Online"),null);',
+    wifi: 'var a = new Array(new stWlanInfo("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1",' +
+      '"HomeWiFi-5G","WPA2PSK","36","5G"),null);',
+    traffic: '<table><tr><td>Bytes Received</td><td>1073741824</td></tr>' +
+      '<tr><td>Bytes Sent</td><td>268435456</td></tr></table>',
+    dsl: '<table><tr><td>DSL Status</td><td>Showtime</td></tr>' +
+      '<tr><td>Downstream Rate</td><td>79999 Kbps</td></tr>' +
+      '<tr><td>SNR Margin Down</td><td>14.5</td></tr></table>'
+  });
+  assert.strictEqual(hwInfo.device.model, 'DG8245W2');
+  assert.strictEqual(hwInfo.device.firmware, 'V100R019C10');
+  assert.strictEqual(hwInfo.device.serial, 'HWTC12345678');
+  assert.strictEqual(hwInfo.optical.rx, -19.5);
+  assert.strictEqual(hwInfo.optical.tx, 2.08);
+  assert.strictEqual(hwInfo.optical.tempC, 43);
+  assert.strictEqual(hwInfo.wan[0].ip, '203.0.113.7');
+  assert.strictEqual(hwInfo.wan[0].status, 'Connected');
+  assert.strictEqual(hwInfo.wan[0].type, 'PPPoE');
+  assert.strictEqual(hwInfo.wan[0].vlan, '100');
+  assert.strictEqual(hwInfo.devices.length, 1);
+  assert.strictEqual(hwInfo.devices[0].name, 'Mojahid-Phone');
+  assert.strictEqual(hwInfo.devices[0].type, 'Wi-Fi');
+  assert.strictEqual(hwInfo.wifi[0].ssid, 'HomeWiFi-5G');
+  assert.strictEqual(hwInfo.traffic.rxBytes, 1073741824);
+  assert.strictEqual(hwInfo.dsl.snrDown, 14.5);
+  assert.strictEqual(hwInfo.online, true);
+  assert.strictEqual(C.opticalHealth(-19).label, 'ভালো');
+  assert.strictEqual(C.opticalHealth(-26).cls, 'q-bad');
+  assert.ok(C.opticalHealth(-28).label.indexOf('ISP') >= 0);
+  assert.strictEqual(C.opticalHealth(null).pct, null);
+  assert.strictEqual(C.dslHealth(14).label, 'ভালো');
+  assert.strictEqual(C.dslHealth(5).cls, 'q-bad');
+  // XML fixture
+  const xmlInfo = C.parseHuaweiPages({ optical:
+    '<Optic><RxPower>-21.3</RxPower><TxPower>1.9</TxPower></Optic>' });
+  assert.strictEqual(xmlInfo.optical.rx, -21.3);
+  // token + reboot builder (no password anywhere)
+  const tok = C.parseHuaweiToken('<input type="hidden" id="onttoken" value="abc123token">');
+  assert.strictEqual(tok, 'abc123token');
+  const reboot = C.huaweiRebootRequest(tok, 'html/ssmp/devmanage/devicereset.asp');
+  assert.ok(reboot.path.indexOf('ResetBoard') >= 0);
+  assert.strictEqual(reboot.body, 'x.X_HW_Token=abc123token');
+  assert.strictEqual(C.parseHuaweiToken('<html>no token</html>'), null);
+  // speed from Huawei counters via shared engine
+  let st = { rxBytes: 1000000, txBytes: 500000, ts: 1000, downEma: null, upEma: null };
+  const spd = C.speedSample(st, { rxThrpt: null, txThrpt: null,
+    rxBytes: 2250000, txBytes: 625000 }, 2000);
+  assert.ok(spd.downMbps > 9 && spd.downMbps < 11, 'down ~10Mbps: ' + spd.downMbps);
+  console.log('core.test.js v1.7 Huawei additions: PASSED');
+
 })().catch(e => { console.error(e); process.exit(1); });
 
 /* ---- v1.4: devices / SMS / info parsers + command builders ---- */
@@ -547,5 +612,70 @@ console.log('core.test.js v1.2 additions: PASSED');
   assert.strictEqual(C.updateCheckDue(1000, 1000 + 3600000), false);
   assert.strictEqual(C.updateCheckDue(1000, 1000 + 25 * 3600000), true);
   console.log('core.test.js v1.6 update additions: PASSED');
+
+  // v1.7 Huawei DG8245W2 parsers
+  const hwInfo = C.parseHuaweiPages({
+    device: '<script>var OntSN = "HWTC12345678";</script>' +
+      '<table><tr><td>Device Type</td><td>DG8245W2</td></tr>' +
+      '<tr><td>Software Version</td><td>V100R019C10</td></tr>' +
+      '<tr><td>Hardware Version</td><td>10A</td></tr>' +
+      '<tr><td>ONT Registration Status</td><td>ONLINE</td></tr>' +
+      '<tr><td>CPU Usage</td><td>23%</td></tr></table>',
+    optical: 'var opticInfos = new Array(new stOpticInfo(' +
+      '"InternetGatewayDevice.X_HW_DEBUG.AMP.Optic","2.08","-19.50","3300","43","11"),null);',
+    wan: 'var w = new Array(new stWanInfo("InternetGatewayDevice.WANDevice.1",' +
+      '"1_INTERNET_R_VID_100","Connected","203.0.113.7","PPPoE"),null);' +
+      '<table><tr><td>Gateway</td><td>203.0.113.1</td></tr>' +
+      '<tr><td>Primary DNS</td><td>8.8.8.8</td></tr></table>',
+    devices: 'var u = new Array(new stUserDevInfo("InternetGatewayDevice.LANDevice.1.Hosts.Host.1",' +
+      '"Mojahid-Phone","192.168.1.5","AA:BB:CC:DD:EE:01","WLAN","Online"),null);',
+    wifi: 'var a = new Array(new stWlanInfo("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1",' +
+      '"HomeWiFi-5G","WPA2PSK","36","5G"),null);',
+    traffic: '<table><tr><td>Bytes Received</td><td>1073741824</td></tr>' +
+      '<tr><td>Bytes Sent</td><td>268435456</td></tr></table>',
+    dsl: '<table><tr><td>DSL Status</td><td>Showtime</td></tr>' +
+      '<tr><td>Downstream Rate</td><td>79999 Kbps</td></tr>' +
+      '<tr><td>SNR Margin Down</td><td>14.5</td></tr></table>'
+  });
+  assert.strictEqual(hwInfo.device.model, 'DG8245W2');
+  assert.strictEqual(hwInfo.device.firmware, 'V100R019C10');
+  assert.strictEqual(hwInfo.device.serial, 'HWTC12345678');
+  assert.strictEqual(hwInfo.optical.rx, -19.5);
+  assert.strictEqual(hwInfo.optical.tx, 2.08);
+  assert.strictEqual(hwInfo.optical.tempC, 43);
+  assert.strictEqual(hwInfo.wan[0].ip, '203.0.113.7');
+  assert.strictEqual(hwInfo.wan[0].status, 'Connected');
+  assert.strictEqual(hwInfo.wan[0].type, 'PPPoE');
+  assert.strictEqual(hwInfo.wan[0].vlan, '100');
+  assert.strictEqual(hwInfo.devices.length, 1);
+  assert.strictEqual(hwInfo.devices[0].name, 'Mojahid-Phone');
+  assert.strictEqual(hwInfo.devices[0].type, 'Wi-Fi');
+  assert.strictEqual(hwInfo.wifi[0].ssid, 'HomeWiFi-5G');
+  assert.strictEqual(hwInfo.traffic.rxBytes, 1073741824);
+  assert.strictEqual(hwInfo.dsl.snrDown, 14.5);
+  assert.strictEqual(hwInfo.online, true);
+  assert.strictEqual(C.opticalHealth(-19).label, 'ভালো');
+  assert.strictEqual(C.opticalHealth(-26).cls, 'q-bad');
+  assert.ok(C.opticalHealth(-28).label.indexOf('ISP') >= 0);
+  assert.strictEqual(C.opticalHealth(null).pct, null);
+  assert.strictEqual(C.dslHealth(14).label, 'ভালো');
+  assert.strictEqual(C.dslHealth(5).cls, 'q-bad');
+  // XML fixture
+  const xmlInfo = C.parseHuaweiPages({ optical:
+    '<Optic><RxPower>-21.3</RxPower><TxPower>1.9</TxPower></Optic>' });
+  assert.strictEqual(xmlInfo.optical.rx, -21.3);
+  // token + reboot builder (no password anywhere)
+  const tok = C.parseHuaweiToken('<input type="hidden" id="onttoken" value="abc123token">');
+  assert.strictEqual(tok, 'abc123token');
+  const reboot = C.huaweiRebootRequest(tok, 'html/ssmp/devmanage/devicereset.asp');
+  assert.ok(reboot.path.indexOf('ResetBoard') >= 0);
+  assert.strictEqual(reboot.body, 'x.X_HW_Token=abc123token');
+  assert.strictEqual(C.parseHuaweiToken('<html>no token</html>'), null);
+  // speed from Huawei counters via shared engine
+  let st = { rxBytes: 1000000, txBytes: 500000, ts: 1000, downEma: null, upEma: null };
+  const spd = C.speedSample(st, { rxThrpt: null, txThrpt: null,
+    rxBytes: 2250000, txBytes: 625000 }, 2000);
+  assert.ok(spd.downMbps > 9 && spd.downMbps < 11, 'down ~10Mbps: ' + spd.downMbps);
+  console.log('core.test.js v1.7 Huawei additions: PASSED');
 
 })().catch(e => { console.error(e); process.exit(1); });

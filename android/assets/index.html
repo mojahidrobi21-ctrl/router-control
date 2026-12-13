@@ -248,7 +248,7 @@ textarea.finput{min-height:64px;resize:vertical}
 
   <p class="note">Phone অবশ্যই router-এর Wi-Fi-তে থাকতে হবে।<br>
   আগে browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করুন।</p>
-  <p class="about">Router Control v1.6<br>Developer: <b>Mujahid</b></p>
+  <p class="about">Router Control v1.7<br>Developer: <b>Mujahid</b></p>
 </div>
 
 <!-- ================= APP ================= -->
@@ -288,9 +288,9 @@ textarea.finput{min-height:64px;resize:vertical}
           <div class="barlabel" id="barLabel"></div>
         </div>
         <div class="siggrid">
-          <div><div class="k">SINR</div><div class="v" id="sinrVal">--</div></div>
-          <div><div class="k">RSRP</div><div class="v" id="rsrpChip">--</div></div>
-          <div><div class="k">RSRQ</div><div class="v" id="rsrqVal">--</div></div>
+          <div><div class="k" id="sinrLabel">SINR</div><div class="v" id="sinrVal">--</div></div>
+          <div><div class="k" id="rsrpLabel">RSRP</div><div class="v" id="rsrpChip">--</div></div>
+          <div><div class="k" id="rsrqLabel">RSRQ</div><div class="v" id="rsrqVal">--</div></div>
         </div>
       </div>
 
@@ -328,8 +328,8 @@ textarea.finput{min-height:64px;resize:vertical}
           <div><div class="t">Preset</div><div class="s">Speed / band</div></div>
         </button>
       </div>
-      <p class="note hidden" id="huaweiQaNote">Huawei-তে Mobile data / Reboot / Preset এই
-        version-এ বন্ধ (যাচাই বাকি) — শুধু তথ্য দেখা যাবে। Wi-Fi QR নিজে লিখে বানানো যাবে।</p>
+      <p class="note hidden" id="huaweiQaNote">Huawei-তে Preset (band lock) নেই — ওটা শুধু
+        mobile router-এর জন্য। Reboot আর Wi-Fi QR কাজ করবে।</p>
 
       <div class="card datacard">
         <div class="row1"><span class="t">এই মাসের data</span>
@@ -448,9 +448,9 @@ textarea.finput{min-height:64px;resize:vertical}
         </details>
       </div>
       <div id="huaweiNetworkNote" class="hidden">
-        <div class="warnbox">Huawei router-এর জন্য এই version-এ শুধু তথ্য দেখা যাবে।
-          Setting বদলানো আর Reboot এখনো যাচাই করা হয়নি, তাই বন্ধ রাখা হয়েছে —
-          ভুল command দিয়ে router নষ্ট করার ঝুঁকি নেওয়া হয়নি।</div>
+        <div class="warnbox">Huawei-র সব তথ্য নিচে দেখা যাবে। Reboot app থেকে করা যাবে।
+          বাকি setting (Wi-Fi password, WAN, firewall) router-এর web page থেকে বদলাতে হবে —
+          যাচাই না করা command দিয়ে router নষ্ট করার ঝুঁকি নেওয়া হয়নি।</div>
         <div class="card"><div id="huaweiRaw" class="muted"></div></div>
       </div>
 
@@ -528,7 +528,7 @@ textarea.finput{min-height:64px;resize:vertical}
         <button class="pillbtn" onclick="showDiag()">🩺 সমস্যার তথ্য</button>
       </div>
       <button class="demobtn" onclick="doLogout()">Logout / Router বদলান</button>
-      <p class="about">Router Control v1.6<br>Developer: <b>Mujahid</b><br>
+      <p class="about">Router Control v1.7<br>Developer: <b>Mujahid</b><br>
         <span id="aboutModel"></span></p>
     </section>
   </div>
@@ -818,7 +818,7 @@ function enterApp() {
   var hw = state.model === 'huawei' && !state.demo;
   $('dataSwitch').disabled = hw;
   $('qaData').classList.toggle('disabled', hw);
-  $('qaReboot').classList.toggle('disabled', hw);
+  $('qaReboot').classList.remove('disabled');
   $('qaPreset').classList.toggle('disabled', hw);
   $('limitGB').value = prefGet('dataLimitGB') || '';
   $('alertPct').value = prefGet('dataAlertPct') || '80';
@@ -868,6 +868,7 @@ function startPolling() {
   state.pollTimer = setInterval(function () {
     if (document.hidden || state.demo) return;
     if ((state.tab === 'home' || state.tab === 'signal') && state.model === 'zte') loadDashboard();
+    if ((state.tab === 'home' || state.tab === 'signal') && state.model === 'huawei') loadHuaweiStatus(false);
   }, 4000);
   scheduleSpeedPoll(300);
 }
@@ -884,13 +885,19 @@ function scheduleSpeedPoll(delay) {
   state.speedTimer = setTimeout(loadSpeed, delay);
 }
 async function loadSpeed() {
-  if (!C.shouldSpeedPoll({ hidden: document.hidden, demo: state.demo,
-        model: state.model, tab: state.tab })) {
+  var speedTabOk = state.tab === 'home' || state.tab === 'signal';
+  if (document.hidden || state.demo || !speedTabOk) {
     scheduleSpeedPoll(1000); return;
   }
   if (state.speedBusy) { scheduleSpeedPoll(500); return; }
   state.speedBusy = true;
   try {
+    if (state.model === 'huawei') {
+      var hwOk = await loadHuaweiSpeed();
+      state.speedFailures = hwOk ? 0 : state.speedFailures + 1;
+      scheduleSpeedPoll(C.speedPollDelay(state.speedFailures));
+      return;
+    }
     var r = await zteGet(C.SPEED_CMDS, { single: false });
     if (r.error) {
       state.speedFailures++;
@@ -921,10 +928,10 @@ async function loadSpeed() {
     state.speedBusy = false;
   }
 }
-function manualRefresh() { state.forceSlow = true; refreshAll(); toast('Refresh হচ্ছে...', 1500); }
+function manualRefresh() { state.forceSlow = true; huaweiLastFull = 0; refreshAll(); toast('Refresh হচ্ছে...', 1500); }
 function refreshAll() {
   if (state.model === 'zte' || state.demo) loadDashboard();
-  else loadHuaweiStatus();
+  else loadHuaweiStatus(true);
   if (state.tab === 'devices') loadDevices();
   if (state.tab === 'sms') loadSms();
   if (state.tab === 'more') loadMore();
@@ -996,6 +1003,9 @@ function renderDashboard(d) {
   var modelName = state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2';
   $('subTitle').textContent = modelName + ' • ' +
     (state.demo ? 'Demo' : (d.online ? 'Online' : 'Offline'));
+  if (state.model === 'huawei' && !state.demo && huaweiInfo) {
+    renderHuaweiCard(huaweiInfo, d);
+  } else {
   /* signal card */
   var topParts = [d.networkType, d.band, d.operator].filter(Boolean);
   $('sigTopLine').textContent = topParts.length ? topParts.join(' · ') : 'তথ্য পাওয়া যায়নি';
@@ -1021,6 +1031,10 @@ function renderDashboard(d) {
   $('sinrVal').textContent = d.sinr === null ? 'পাওয়া যায়নি' : d.sinr.toFixed(1) + ' dB';
   $('rsrpChip').textContent = d.rsrp === null ? 'পাওয়া যায়নি' : Math.round(d.rsrp) + ' dBm';
   $('rsrqVal').textContent = d.rsrq === null ? 'পাওয়া যায়নি' : Math.round(d.rsrq) + ' dB';
+  $('sinrLabel').textContent = 'SINR';
+  $('rsrpLabel').textContent = 'RSRP';
+  $('rsrqLabel').textContent = 'RSRQ';
+  }
   /* speed + sparklines */
   $('downVal').textContent = C.formatSpeed(d.downMbps) || '--';
   $('upVal').textContent = C.formatSpeed(d.upMbps) || '--';
@@ -1028,9 +1042,8 @@ function renderDashboard(d) {
   $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
   /* quick actions */
   $('dataSwitch').checked = !!d.dataOn;
-  $('dataState').textContent = state.model === 'huawei' && !state.demo
-    ? (d.online ? 'Login হয়েছে' : 'তথ্য আনা যায়নি')
-    : (d.online ? 'On — internet চালু' : 'Off — internet বন্ধ');
+  if (!(state.model === 'huawei' && !state.demo))
+    $('dataState').textContent = d.online ? 'On — internet চালু' : 'Off — internet বন্ধ';
   $('dataState').className = 's' + (d.online ? ' on' : '');
   if (d.tempC !== null) {
     $('tempChip').textContent = '🌡 ' + Math.round(d.tempC) + '°C';
@@ -1140,9 +1153,7 @@ async function onDataToggle(el) {
 }
 async function onReboot() {
   if (demoGuard()) return;
-  if (state.model !== 'zte') {
-    toast('Huawei-র Reboot এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।'); return;
-  }
+  if (state.model === 'huawei') { huaweiReboot(); return; }
   var ok = await confirmBox('Router Reboot করবেন?',
     'Router বন্ধ হয়ে আবার চালু হবে। ১–২ মিনিট internet থাকবে না, সব device disconnect হবে।',
     'হ্যাঁ, Reboot করুন', true);
@@ -1221,7 +1232,7 @@ async function applyNrBands(auto) {
 /* ---------- Preset (speed / band) ---------- */
 function openPreset() {
   if (state.model === 'huawei' && !state.demo) {
-    toast('Huawei-তে Preset এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।'); return;
+    toast('Huawei-তে band Preset নেই — ওটা শুধু ZTE mobile router-এর জন্য।'); return;
   }
   $('modalRoot').innerHTML =
     '<div class="modal"><div class="box"><h3>🎚 Preset — Speed / Band</h3>' +
@@ -1344,8 +1355,7 @@ async function loadSms() {
   var list = $('smsList');
   if (state.demo) { smsCache = demoSms(); renderSms(smsCache, null); return; }
   if (state.model === 'huawei') {
-    list.innerHTML = '<div class="card">Huawei router-এ SMS এই version-এ দেখা যাবে না ' +
-      '(যাচাই বাকি)। ZTE-তে SMS দেখা যাবে।</div>';
+    list.innerHTML = '<div class="card">Huawei-তে SMS নেই — এই router-এ SIM থাকে না, তাই SMS tab শুধু ZTE-র জন্য।</div>';
     return;
   }
   list.innerHTML = '<div class="card muted">SMS আনা হচ্ছে... (কয়েকভাবে চেষ্টা করা হচ্ছে)</div>';
@@ -1648,10 +1658,8 @@ async function loadMore() {
   loadWifi();
   if (state.demo) { renderMoreInfo(demoInfo()); return; }
   if (state.model === 'huawei') {
-    var note = '<div class="card">Huawei-তে এই তথ্য এই version-এ আনা যায় না (শুধু তথ্য দেখা, যাচাই বাকি)।</div>';
-    $('routerInfo').innerHTML = note; $('wanInfo').innerHTML = note;
-    $('lanInfo').innerHTML = note; $('sysInfo').innerHTML = note;
-    $('fwInfo').innerHTML = note; $('usageInfo').innerHTML = '';
+    var info = await fetchHuaweiPages(true);
+    if (info) renderHuaweiMore(info);
     return;
   }
   var batches = [
@@ -1751,66 +1759,254 @@ function demoInfo() {
     realtimeTime: 7200, monthlyTime: 864000 };
 }
 
-/* ---------- Huawei status (read-only, best effort) ---------- */
-var huaweiInfo = null;
-async function loadHuaweiStatus() {
-  var pages = ['/html/bbsp/wan/wan.asp', '/html/amp/wlanbasic/WlanBasic.asp',
-               '/html/ssmp/deviceinfo/deviceinfo.asp', '/html/amp/opticinfo/opticinfo.asp'];
-  var merged = { ssids: [], ips: [], macs: [], optical: null, textSample: '' };
-  var got = 0;
-  for (var i = 0; i < pages.length; i++) {
-    var r = await http('GET', pages[i], null);
-    diag('Huawei পেজ ' + pages[i], r.error ? r.error : ('HTTP ' + r.status));
-    if (r.error || r.status !== 200) continue;
-    got++;
-    var info = C.parseHuaweiInfo(r.body);
-    info.ssids.forEach(function (s) { if (merged.ssids.indexOf(s) < 0) merged.ssids.push(s); });
-    info.ips.forEach(function (s) { if (merged.ips.indexOf(s) < 0) merged.ips.push(s); });
-    info.macs.forEach(function (s) { if (merged.macs.indexOf(s) < 0) merged.macs.push(s); });
-    if (!merged.optical && info.optical) merged.optical = info.optical;
-    if (!merged.textSample && info.textSample) merged.textSample = info.textSample;
-  }
-  huaweiInfo = merged;
-  var online = got > 0;
-  renderDashboard({
-    networkType: 'Fiber (ONT)', operator: 'Huawei DG8245W2', signalBar: null,
-    rsrp: null, rsrq: null, sinr: null,
-    band: merged.optical ? 'Optical ' + merged.optical : null,
+/* ---------- Huawei DG8245W2 full support (v1.7) ---------- */
+var huaweiInfo = null, huaweiBusy = false, huaweiLastFull = 0;
+async function fetchHuaweiPages(force) {
+  if (huaweiBusy) return huaweiInfo;
+  if (!force && huaweiInfo && Date.now() - huaweiLastFull < 15000) return huaweiInfo;
+  huaweiBusy = true;
+  try {
+    var pageMap = {}, got = 0;
+    for (var g = 0; g < C.HUAWEI_PAGES.length; g++) {
+      var grp = C.HUAWEI_PAGES[g];
+      for (var i = 0; i < grp.paths.length; i++) {
+        var r = await http('GET', grp.paths[i], null);
+        var isLogin = /login\.asp|UserName|PassWord/i.test((r.body || '').slice(0, 3000)) &&
+          !/st[A-Z]|Device Type|Optical|WAN/i.test(r.body || '');
+        diag('Huawei ' + grp.key + ' ' + grp.paths[i],
+          r.error ? r.error : ('HTTP ' + r.status + (isLogin ? ' (login page)' : '')));
+        if (!r.error && r.status === 200 && r.body && !isLogin) {
+          pageMap[grp.key] = r.body; got++; break;
+        }
+      }
+    }
+    var info = C.parseHuaweiPages(pageMap);
+    info.pagesGot = got;
+    diag('Huawei তথ্য', 'page পাওয়া গেছে ' + got + 'টি, WAN ' + info.wan.length +
+      'টি, device ' + info.devices.length + 'টি, Wi-Fi ' + info.wifi.length +
+      'টি, key: ' + info.keysFound.slice(0, 20).join(','));
+    huaweiInfo = info;
+    huaweiLastFull = Date.now();
+    return info;
+  } finally { huaweiBusy = false; }
+}
+function huaweiDashData(info) {
+  var wan = info.wan.filter(function (w) { return w.ip; })[0] || info.wan[0] || {};
+  var rx = info.traffic.rxBytes, tx = info.traffic.txBytes;
+  return {
+    networkType: info.optical ? 'Fiber (ONT)' : (info.dsl.status || info.dsl.mode ? 'DSL/VDSL' : 'WAN (Ethernet)'),
+    operator: info.device.model || 'Huawei DG8245W2',
+    signalBar: null, rsrp: null, rsrq: null, sinr: null, band: null,
     ca: null, caPcell: null, caScell: null, pci: null, earfcn: null, cellId: null,
-    tempC: null, wanIp: merged.ips.length ? merged.ips[0] : null,
-    online: online, dataOn: online, downMbps: null, upMbps: null,
-    sessionBytes: null, sessionDown: null, sessionUp: null,
+    tempC: info.optical ? info.optical.tempC : null,
+    wanIp: wan.ip || null, online: !!info.online, dataOn: !!info.online,
+    downMbps: state.lastData ? state.lastData.downMbps : null,
+    upMbps: state.lastData ? state.lastData.upMbps : null,
+    sessionBytes: (rx !== null && tx !== null) ? rx + tx : null,
+    sessionDown: rx, sessionUp: tx,
     monthBytes: null, monthDown: null, monthUp: null,
-    apn: null, bearer: null, staNum: merged.macs.length || null
-  });
-  $('dataState').textContent = online ? 'Router-এ login হয়েছে' : 'তথ্য আনা যায়নি';
-  $('huaweiRaw').textContent = merged.textSample ||
-    'Router থেকে বাড়তি তথ্য পাওয়া যায়নি। এই firmware-এ পেজগুলো আলাদা হতে পারে।';
-  $('apnVal').textContent = 'পাওয়া যায়নি';
+    apn: wan.type || null, bearer: null,
+    staNum: info.devices.length || null
+  };
+}
+async function loadHuaweiStatus(force) {
+  var info = await fetchHuaweiPages(!!force);
+  if (!info) return;
+  var d = huaweiDashData(info);
+  state.lastData = d;
+  renderDashboard(d);
+  if (info.traffic.rxBytes !== null && !state.speedState) {
+    state.speedState = { rxBytes: info.traffic.rxBytes, txBytes: info.traffic.txBytes,
+      ts: Date.now(), downEma: null, upEma: null };
+  }
+}
+function renderHuaweiCard(info, d) {
+  var health, pct, qualityText, chips;
+  if (info.optical && info.optical.rx !== null) {
+    health = C.opticalHealth(info.optical.rx); pct = health.pct;
+    qualityText = 'Fiber signal ' + health.label;
+    chips = [['Rx power', info.optical.rx.toFixed(2) + ' dBm'],
+             ['Tx power', info.optical.tx === null ? 'পাওয়া যায়নি' : info.optical.tx.toFixed(2) + ' dBm'],
+             ['WAN IP', d.wanIp || 'পাওয়া যায়নি']];
+    $('cellLine').textContent = 'ভালো Rx: -22 থেকে -8 dBm' +
+      (info.optical.tempC !== null ? ' · 🌡 ' + Math.round(info.optical.tempC) + '°C' : '') +
+      (info.device.ontStatus ? ' · PON ' + info.device.ontStatus : '');
+  } else if (info.dsl.snrDown !== null || info.dsl.downRate) {
+    health = C.dslHealth(info.dsl.snrDown); pct = health.pct;
+    qualityText = 'DSL line ' + health.label;
+    chips = [['Download sync', info.dsl.downRate || 'পাওয়া যায়নি'],
+             ['Upload sync', info.dsl.upRate || 'পাওয়া যায়নি'],
+             ['SNR', info.dsl.snrDown === null ? 'পাওয়া যায়নি' : info.dsl.snrDown + ' dB']];
+    $('cellLine').textContent = [info.dsl.mode, info.dsl.status,
+      info.dsl.attenDown !== null ? 'Attenuation ' + info.dsl.attenDown + ' dB' : '']
+      .filter(Boolean).join(' · ');
+  } else {
+    health = { cls: d.online ? 'q-good' : 'q-unknown' };
+    pct = d.online ? 100 : null;
+    qualityText = d.online ? 'Internet চালু আছে' : 'তথ্য আনা যায়নি';
+    chips = [['WAN IP', d.wanIp || 'পাওয়া যায়নি'],
+             ['WAN ধরন', d.apn || 'পাওয়া যায়নি'],
+             ['Device', info.devices.length ? info.devices.length + ' টি' : 'পাওয়া যায়নি']];
+    $('cellLine').textContent = info.device.firmware ? 'Firmware ' + info.device.firmware : '';
+  }
+  $('sigTopLine').textContent = d.networkType + ' · ' + d.operator;
+  $('quality').textContent = qualityText;
+  $('signalCard').className = 'card signalcard ' + health.cls;
+  $('signalPct').textContent = pct === null ? '--%' : pct + '%';
+  $('ringFg').style.strokeDashoffset = String(245 - 245 * (pct === null ? 0 : pct) / 100);
+  $('bars').innerHTML = '';
+  $('barLabel').textContent = '';
+  $('sinrLabel').textContent = chips[0][0]; $('sinrVal').textContent = chips[0][1];
+  $('rsrpLabel').textContent = chips[1][0]; $('rsrpChip').textContent = chips[1][1];
+  $('rsrqLabel').textContent = chips[2][0]; $('rsrqVal').textContent = chips[2][1];
+  $('dataState').textContent = d.online ? 'Internet চালু' : 'তথ্য আনা যায়নি';
+  $('dataState').className = 's' + (d.online ? ' on' : '');
+  $('sigQuality').textContent = qualityText;
+  $('sigRsrp').textContent = chips[0][0] + ': ' + chips[0][1];
+  $('sigSinr').textContent = chips[1][0] + ': ' + chips[1][1];
+  $('sigRsrq').textContent = chips[2][0] + ': ' + chips[2][1];
+}
+async function loadHuaweiSpeed() {
+  var paths = C.HUAWEI_PAGES.filter(function (g) { return g.key === 'traffic'; })[0].paths
+    .concat(C.HUAWEI_PAGES.filter(function (g) { return g.key === 'wan'; })[0].paths);
+  for (var i = 0; i < paths.length; i++) {
+    var r = await http('GET', paths[i], null);
+    if (r.error || r.status !== 200 || !r.body) continue;
+    var info = C.parseHuaweiPages({ traffic: r.body });
+    if (info.traffic.rxBytes === null && info.traffic.txBytes === null) continue;
+    var res = C.speedSample(state.speedState,
+      { rxThrpt: null, txThrpt: null,
+        rxBytes: info.traffic.rxBytes, txBytes: info.traffic.txBytes }, Date.now());
+    state.speedState = res.state;
+    if (res.downMbps !== null || res.upMbps !== null) {
+      var d = state.lastData || {};
+      if (res.downMbps !== null) d.downMbps = res.downMbps;
+      if (res.upMbps !== null) d.upMbps = res.upMbps;
+      state.lastData = d;
+      state.history.down = C.pushHistory(state.history.down, res.downMbps, 40);
+      state.history.up = C.pushHistory(state.history.up, res.upMbps, 40);
+      $('downVal').textContent = C.formatSpeed(res.downMbps) || '--';
+      $('upVal').textContent = C.formatSpeed(res.upMbps) || '--';
+      $('sparkDown').setAttribute('points', C.sparklinePoints(state.history.down, 140, 34, 2));
+      $('sparkUp').setAttribute('points', C.sparklinePoints(state.history.up, 140, 34, 2));
+    }
+    return true;
+  }
+  return false;
+}
+async function huaweiReboot() {
+  var ok = await confirmBox('Huawei Router Reboot করবেন?',
+    'Router বন্ধ হয়ে আবার চালু হবে। ১–২ মিনিট internet থাকবে না, সব device disconnect হবে।',
+    'হ্যাঁ, Reboot করুন', true);
+  if (!ok) return;
+  for (var i = 0; i < C.HUAWEI_REBOOT_PAGES.length; i++) {
+    var page = C.HUAWEI_REBOOT_PAGES[i];
+    var r = await http('GET', page, null);
+    if (r.error || r.status !== 200) continue;
+    var token = C.parseHuaweiToken(r.body);
+    diag('Huawei reboot page', page + ' token ' + (token ? 'পাওয়া গেছে' : 'নেই'));
+    if (!token) continue;
+    var req = C.huaweiRebootRequest(token, page.replace(/^\//, ''));
+    var pr = await http('POST', req.path, req.body,
+      { 'Referer': 'http://' + state.ip + page });
+    diag('Huawei reboot', pr.error ? pr.error : ('HTTP ' + pr.status));
+    toast('Router reboot হচ্ছে। ১–২ মিনিট অপেক্ষা করুন।');
+    setTimeout(doLogout, 3000);
+    return;
+  }
+  toast('এই firmware-এ Reboot-এর নিরাপদ command পাওয়া যায়নি। Router-এর web page (System Tools → Reboot) থেকে করুন।', 6000);
 }
 function renderHuaweiDevices() {
-  if (!huaweiInfo || !huaweiInfo.macs.length) {
-    $('deviceList').innerHTML = '<div class="card">Device-এর তালিকা এই firmware থেকে আনা যায়নি।</div>';
+  if (!huaweiInfo) { loadHuaweiStatus(true).then(renderHuaweiDevices); return; }
+  if (!huaweiInfo.devices.length) {
+    $('deviceList').innerHTML = '<div class="card">Device-এর তালিকা এই firmware থেকে আনা যায়নি। ' +
+      'More → “সমস্যার তথ্য”-এর screenshot পাঠালে কারণ বোঝা যাবে।</div>';
     return;
   }
-  renderDevices(huaweiInfo.macs.map(function (m) {
-    return { name: null, ip: null, mac: m, connectSec: null };
-  }));
+  renderDevices(huaweiInfo.devices, null);
 }
 function renderHuaweiWifi() {
-  if (!huaweiInfo || !huaweiInfo.ssids.length) {
-    $('wifiList').innerHTML = '<div class="card">Wi-Fi নাম এই firmware থেকে আনা যায়নি।</div>';
+  if (!huaweiInfo) { loadHuaweiStatus(true).then(renderHuaweiWifi); return; }
+  state.wifiAps = huaweiInfo.wifi;
+  if (!huaweiInfo.wifi.length) {
+    $('wifiList').innerHTML = '<div class="card">Wi-Fi-এর তথ্য এই firmware থেকে আনা যায়নি। ' +
+      'Wi-Fi QR নিজে নাম/password লিখে বানানো যাবে।</div>';
     return;
   }
-  state.wifiAps = huaweiInfo.ssids.map(function (s) {
-    return { ssid: s, band: '', auth: 'WPA', wifiPassword: '' };
-  });
-  $('wifiList').innerHTML = huaweiInfo.ssids.map(function (s) {
-    return '<div class="card"><div class="kv"><span class="k">Wi-Fi নাম (SSID)</span>' +
-      '<span class="v">' + esc(s) + '</span></div>' +
-      '<p class="muted">Huawei-তে Wi-Fi বদলানো এই version-এ বন্ধ রাখা হয়েছে (যাচাই বাকি)।</p></div>';
+  $('wifiList').innerHTML = huaweiInfo.wifi.map(function (ap) {
+    return '<div class="card">' +
+      '<div class="kv"><span class="k">Wi-Fi নাম (SSID)</span><span class="v">' + esc(ap.ssid) + '</span></div>' +
+      '<div class="kv"><span class="k">Band</span><span class="v">' + esc(na(ap.band)) + '</span></div>' +
+      '<div class="kv"><span class="k">Security</span><span class="v">' + esc(na(ap.auth)) + '</span></div>' +
+      '<div class="kv"><span class="k">Channel</span><span class="v">' + esc(na(ap.channel)) + '</span></div>' +
+      '<p class="muted">Wi-Fi নাম/password বদলানোর command যাচাই করা যায়নি — router-এর web page ' +
+      '(Wi-Fi → 2.4G/5G Basic) থেকে বদলান। বদলালে সব device disconnect হবে।</p></div>';
   }).join('');
 }
+function renderHuaweiMore(info) {
+  var dev = info.device;
+  $('routerInfo').innerHTML = kvRows([
+    ['Model', dev.model || 'Huawei DG8245W2'], ['বিবরণ', dev.description],
+    ['Firmware', dev.firmware], ['Hardware', dev.hardware],
+    ['Serial', dev.serial], ['MAC', dev.mac], ['Uptime', dev.uptime],
+    ['CPU ব্যবহার', dev.cpu], ['Memory ব্যবহার', dev.memory],
+    ['PON/ONT অবস্থা', dev.ontStatus], ['Router-এর সময়', dev.systemTime]]) +
+    '<p class="muted">Serial/MAC শুধু এই app-এর ভিতরেই দেখা যায়, diagnostics-এ যায় না।</p>';
+  var wanRows = [];
+  info.wan.forEach(function (w, i) {
+    wanRows.push(['WAN ' + (i + 1), w.name || 'WAN']);
+    wanRows.push(['  অবস্থা', w.status]); wanRows.push(['  WAN IP', w.ip]);
+    wanRows.push(['  ধরন', w.type]); wanRows.push(['  VLAN', w.vlan]);
+  });
+  wanRows.push(['Gateway', info.wanGateway]);
+  wanRows.push(['DNS', info.dns.join(', ') || null]);
+  if (info.optical) {
+    var h = C.opticalHealth(info.optical.rx);
+    wanRows.push(['Fiber Rx power', info.optical.rx === null ? null : info.optical.rx.toFixed(2) + ' dBm (' + h.label + ')']);
+    wanRows.push(['Fiber Tx power', info.optical.tx === null ? null : info.optical.tx.toFixed(2) + ' dBm']);
+    wanRows.push(['Optical temperature', info.optical.tempC === null ? null : Math.round(info.optical.tempC) + '°C']);
+  }
+  if (info.dsl.downRate || info.dsl.snrDown !== null) {
+    wanRows.push(['DSL অবস্থা', info.dsl.status]);
+    wanRows.push(['DSL mode/profile', info.dsl.mode]);
+    wanRows.push(['DSL download sync', info.dsl.downRate]);
+    wanRows.push(['DSL upload sync', info.dsl.upRate]);
+    wanRows.push(['DSL SNR (down/up)', (info.dsl.snrDown === null ? '?' : info.dsl.snrDown) +
+      ' / ' + (info.dsl.snrUp === null ? '?' : info.dsl.snrUp) + ' dB']);
+    wanRows.push(['DSL attenuation', info.dsl.attenDown === null ? null : info.dsl.attenDown + ' dB']);
+  }
+  $('wanInfo').innerHTML = kvRows(wanRows) +
+    '<p class="muted">WAN/PPPoE setting বদলানো app থেকে যাবে না — ভুল হলে internet বন্ধ হয়ে যাবে, ' +
+    'তাই router-এর web page থেকেই করুন।</p>';
+  $('huaweiRaw').textContent = 'Huawei থেকে ' + info.pagesGot + 'টি তথ্যের page পাওয়া গেছে। ' +
+    'WAN ' + info.wan.length + 'টি, device ' + info.devices.length + 'টি, Wi-Fi ' +
+    info.wifi.length + 'টি।';
+  $('lanInfo').innerHTML = kvRows([
+    ['LAN IP', info.dhcp.lanIp], ['DHCP pool শুরু', info.dhcp.poolStart],
+    ['DHCP pool শেষ', info.dhcp.poolEnd], ['Lease সময়', info.dhcp.lease],
+    ['Connected device', info.devices.length ? info.devices.length + ' টি' : null]]) +
+    (info.eth.length ? kvRows(info.eth.map(function (e) {
+      return ['LAN port ' + e.name, (e.up ? 'Connected' : 'খালি') + (e.speed ? ' · ' + e.speed : '')];
+    })) : '') +
+    '<p class="muted">DHCP setting বদলানো router-এর web page থেকে করুন। Device তালিকা Devices tab-এ।</p>';
+  $('fwInfo').innerHTML = '<div class="card"><p class="muted" style="margin:0">' +
+    'এই model-এ Firewall, QoS, UPnP, MAC filter, port forwarding আছে, কিন্তু command নিশ্চিতভাবে ' +
+    'যাচাই করা যায়নি বলে app থেকে বদলানো যাবে না। <b>সাবধান:</b> port/DMZ খুললে বাইরে থেকে ' +
+    'ঢোকার রাস্তা খুলে যায়। দরকার হলে router-এর web page থেকে সাবধানে করুন।</p></div>';
+  $('usageInfo').innerHTML = kvRows([
+    ['মোট download (router চালু থেকে)', C.formatBytes(info.traffic.rxBytes)],
+    ['মোট upload (router চালু থেকে)', C.formatBytes(info.traffic.txBytes)]]) +
+    '<p class="muted">এটা মাসের হিসাব না — router reboot হলে আবার শূন্য থেকে শুরু হয়। ' +
+    'Home-এ live speed দেখা যাবে।</p>';
+  $('sysInfo').innerHTML = kvRows([
+    ['Firmware', dev.firmware], ['Uptime', dev.uptime],
+    ['CPU / Memory', [dev.cpu, dev.memory].filter(Boolean).join(' / ') || null]]) +
+    '<div class="btnrow"><button class="pillbtn" onclick="onReboot()">⟳ Reboot</button></div>' +
+    '<p class="muted">Admin password বদলানো, config backup, factory reset — এগুলো router-এর ' +
+    'web page (System Tools) থেকে করুন। Factory reset করলে ISP-র setting মুছে internet বন্ধ ' +
+    'হয়ে যেতে পারে, সাবধান!</p>';
+}
+
 
 /* ---------- demo ---------- */
 function startDemo() {
@@ -1860,7 +2056,7 @@ function demoSms() {
 
 
 /* ---------- GitHub update (v1.6) ---------- */
-var APP_VERSION_CODE = 7;
+var APP_VERSION_CODE = 8;
 var updateWaiters = {}, updateSeq = 0, pendingUpdate = null;
 window.__updateCb = function (id, ok, body, error) {
   var w = updateWaiters[id]; if (!w) return; delete updateWaiters[id];
@@ -1899,7 +2095,7 @@ async function checkUpdate(manual) {
   var info = C.parseVersionJson(r.body);
   if (!info) { if (manual) toast('Update-এর তথ্য পড়া যায়নি।'); return; }
   if (!C.androidUpdateAvailable(info, APP_VERSION_CODE)) {
-    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.6)। ✅';
+    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.7)। ✅';
     if (manual) toast('আপনার app-ই সর্বশেষ version। ✅');
     return;
   }

@@ -449,3 +449,22 @@ base64 text (`releases/RouterControl-vX.Y.apk.b64`), decoded in-app
 and handed to the system installer. Download URLs are allowlisted
 to that repo in both JS and native code. Signing keystore is never
 in the repo.
+
+## v1.7 — Huawei DG8245W2 full support
+DG8245W2 is a DSL/VDSL + GE-WAN dual-band gateway (Huawei DSL CPE family,
+V100R019); some firmwares also expose ONT/optical pages. Sources:
+Huawei DG8245W2-10 support/datasheet (DSL CPE, QoS), Mobily DG8245W2 guide
+(Wi-Fi 2.4G/5G basic settings, port opening), linux.it HG8010H writeup
+(`/html/status/opticinfo.asp` stOpticInfo record), huawei-ont-mcp
+(login token same-socket, devices/WAN read), community reset-page JS
+(`set.cgi` ResetBoard + onttoken).
+
+Implemented (read): device/firmware/hardware/serial/uptime/CPU/memory,
+optical Rx/Tx/temp with Bengali health, DSL status/mode/sync/SNR/attenuation,
+WAN list (name/status/IP/type/VLAN), gateway/DNS, Wi-Fi SSID/band/auth/channel,
+connected devices (name/IP/MAC/type), DHCP pool/lease, LAN ports,
+traffic counters -> 1s live speed. Write: Reboot (confirm-first, token form).
+View-only (no verified command): Wi-Fi password change, WAN/PPPoE edit,
+firewall/QoS/UPnP/MAC filter/port forwarding, DHCP edit, admin password,
+config backup, factory reset — Bengali notes point to router web page.
+Not present on this model: SIM/SMS, band lock/preset, mobile-data toggle.
