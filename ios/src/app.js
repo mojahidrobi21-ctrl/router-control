@@ -8,7 +8,7 @@
    "মনে রাখুন", stored in the iOS Keychain. It is never logged or sent
    anywhere else. Huawei DG8245W2 supported since iOS v1.4
    (same endpoints/parsers as Android v1.7).
-   iOS v1.5 mirrors Android v1.8: modern Home/Login design, Huawei
+   iOS v1.6 mirrors Android v1.8: modern Home/Login design, Huawei
    data fix (shell/login-page rejection, menu-discovered paths, Eth
    Port counters, honest --% ring), Port cards for both routers, and
    a Speed Test screen (Cloudflare/LibreSpeed chunked measurement).
@@ -18,7 +18,7 @@
    ===================================================================== */
 
 var C = (typeof RCCore !== 'undefined') ? RCCore : null;
-var RC_VERSION = '1.5-ios';
+var RC_VERSION = '1.6-ios';
 var SCRIPT_NAME = 'Router Control';
 
 var state = {
@@ -40,6 +40,7 @@ var state = {
   loggedIn: false,
   dashboardFetchedAt: 0,
   liveFallback: false,
+  liveScrollY: 0,
   huaweiInfo: null,
   hwLastFull: 0,
   hwBusy: false,
@@ -61,21 +62,22 @@ function defaultIp(model) {
 /* Live dashboard state (iOS v1.2). The loop runs only while the
    dashboard WebView is presented; it never logs in again. */
 var live = {
-  generation: 0, running: false, closed: true, busyAction: false,
+  generation: 0, running: false, loopGeneration: 0,
+  closed: true, busyAction: false,
   failures: 0, evalFailures: 0, tick: 0, inFlight: null,
   prevRx: null, prevTx: null, prevTs: 0,
   emaDown: null, emaUp: null, histDown: [], histUp: [],
-  intervalMs: 2000, fallbackMs: 8000
+  intervalMs: 1500, fallbackMs: 2500, ackMs: 1500
 };
 function liveIntervalMs() {
   var v = (typeof globalThis !== 'undefined' &&
     globalThis.__RC_LIVE_INTERVAL_MS) || live.intervalMs;
-  return Math.max(20, Math.min(10000, v || 2000));
+  return Math.max(20, Math.min(10000, v || 1500));
 }
 function liveFallbackMs() {
   var v = (typeof globalThis !== 'undefined' &&
     globalThis.__RC_LIVE_FALLBACK_MS) || live.fallbackMs;
-  return Math.max(50, Math.min(60000, v || 8000));
+  return Math.max(50, Math.min(60000, v || 2500));
 }
 function sleepMs(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
@@ -485,10 +487,12 @@ async function fetchLiveTick() {
   if (speed.error) return { ok: false, error: speed.error };
   var merged = {};
   Object.assign(merged, speed.data);
-  var sig = await liveGet(['lte_rsrp', 'lte_rsrq', 'lte_snr',
-    'Z5g_rsrp', 'Z5g_SINR']);
-  if (!sig.error) Object.assign(merged, sig.data);
   live.tick++;
+  if (live.tick % 3 === 1) {
+    var sig = await liveGet(['lte_rsrp', 'lte_rsrq', 'lte_snr',
+      'Z5g_rsrp', 'Z5g_SINR']);
+    if (!sig.error) Object.assign(merged, sig.data);
+  }
   if (live.tick % 3 === 1) {
     var st = await liveGet(['wan_active_band', 'pm_sensor_mdm',
       'ppp_status', 'network_type', 'network_provider']);
@@ -712,15 +716,49 @@ function huaweiLivePayload(now, d) {
     liveTime: 'শেষ update: ' + clockText(now)
   };
 }
+/* evaluateJavaScript with a hard acknowledgment timeout.
+   ROOT CAUSE of stuck live speed on Mojahid's iPhone (v1.5): the
+   loop awaited evaluateJavaScript with no timeout. On real
+   Scriptable the promise can simply never resolve while the
+   WebView is presented (community reports: second evaluate call
+   never runs until the first completes), so the loop hung forever
+   on tick 1, evalFailures never incremented, and the reload
+   fallback never engaged — only manual Refresh moved the numbers.
+   Now every push must ack (return true) within ackMs, otherwise we
+   count it as failed and switch to the visible reload fallback. */
+function liveAckMs() {
+  var v = (typeof globalThis !== 'undefined' &&
+    globalThis.__RC_LIVE_ACK_MS) || live.ackMs;
+  return Math.max(20, Math.min(10000, v || 1500));
+}
+async function evalWithAck(wv, js) {
+  var evalPromise;
+  try { evalPromise = wv.evaluateJavaScript(js); }
+  catch (e) { return { ok: false, error: 'eval-throw' }; }
+  /* Abandoned (timed-out) promises must not surface as unhandled. */
+  var guarded = Promise.resolve(evalPromise).then(
+    function (v) { return { ok: v === true, value: v,
+      error: v === true ? '' : 'no-ack' }; },
+    function () { return { ok: false, error: 'eval-reject' }; });
+  var timeout = sleepMs(liveAckMs()).then(function () {
+    return { ok: false, error: 'ack-timeout' };
+  });
+  return Promise.race([guarded, timeout]);
+}
 function stopLive() {
   live.generation++;
   live.running = false;
 }
 async function runLiveLoop(wv, generation, reloadHtml) {
-  if (live.running) return;
+  /* A newer generation must never be blocked by an older loop that
+     is still sleeping/fetching (that left the dashboard dead after
+     navigating away and back). The older loop sees the generation
+     mismatch and exits; this loop takes over. */
+  if (live.running && live.loopGeneration === generation) return;
   live.running = true;
+  live.loopGeneration = generation;
   seedLiveFromDashboard();
-  diag('Live update', 'চালু (প্রতি ~২ সেকেন্ড)');
+  diag('Live update', 'চালু (প্রতি ~১-২ সেকেন্ড, ack যাচাইসহ)');
   var first = true;
   while (!live.closed && generation === live.generation) {
     await sleepMs(first ? Math.min(700, liveIntervalMs()) : liveIntervalMs());
@@ -738,34 +776,32 @@ async function runLiveLoop(wv, generation, reloadHtml) {
       live.failures++;
       diag('Live update ব্যর্থ', live.failures + 'বার (' + res.error + ')');
       if (live.failures >= 5) {
-        try {
-          await wv.evaluateJavaScript(
-            'window.__rcLive&&window.__rcLive(' + JSON.stringify({
-              liveText: '● Live বন্ধ',
-              liveTime: 'Router সাড়া দিচ্ছে না। Wi-Fi দেখে Refresh চাপুন।'
-            }) + ');');
-        } catch (e) { /* page may be gone */ }
+        await evalWithAck(wv,
+          'window.__rcLive?window.__rcLive(' + JSON.stringify({
+            liveText: '● Live বন্ধ',
+            liveTime: 'Router সাড়া দিচ্ছে না। Wi-Fi দেখে Refresh চাপুন।'
+          }) + '):false;');
         break;
       }
       await sleepMs(liveIntervalMs() * Math.min(live.failures + 1, 5));
       continue;
     }
     live.failures = 0;
-    try {
-      var applied = await wv.evaluateJavaScript(
-        'window.__rcLive?window.__rcLive(' +
-        JSON.stringify(res.payload) + '):false;');
-      if (applied === false) throw new Error('live-dom-missing');
+    var ack = await evalWithAck(wv,
+      'window.__rcLive?window.__rcLive(' +
+      JSON.stringify(res.payload) + '):false;');
+    if (ack.ok) {
       live.evalFailures = 0;
-    } catch (e) {
+    } else {
       live.evalFailures++;
-      diag('Live DOM update ব্যর্থ', live.evalFailures + 'বার');
+      diag('Live DOM update ব্যর্থ',
+        live.evalFailures + 'বার (' + ack.error + ')');
       if (live.evalFailures >= 2) {
         /* Fallback: evaluateJavaScript-while-presented does not work
            on this device — reload the dashboard HTML periodically
            instead, with a visible Bengali note. Still no re-login. */
         state.liveFallback = true;
-        diag('Live update', 'fallback: page reload প্রতি ~৮ সেকেন্ড');
+        diag('Live update', 'fallback: page reload প্রতি ~২-৩ সেকেন্ড');
         while (!live.closed && generation === live.generation &&
                !live.busyAction) {
           await sleepMs(liveFallbackMs());
@@ -778,7 +814,7 @@ async function runLiveLoop(wv, generation, reloadHtml) {
       }
     }
   }
-  if (generation === live.generation) live.running = false;
+  if (live.loopGeneration === generation) live.running = false;
   diag('Live update', 'বন্ধ');
 }
 
@@ -1439,7 +1475,15 @@ function sparklineSvg(values, color, id) {
    scroll position and taps are preserved. Returns false if the
    dashboard DOM is not present (so native side can fall back). */
 var RC_LIVE_JS =
-  '<script>window.__rcLive=function(p){' +
+  '<script>var __rcLastLive=Date.now(),__rcWatchFired=false;' +
+  'setInterval(function(){' +
+  'if(!__rcWatchFired&&Date.now()-__rcLastLive>7000){' +
+  '__rcWatchFired=true;' +
+  'location.href="scriptable:///run?scriptName=' +
+  encodeURIComponent(SCRIPT_NAME) +
+  '&action=live-watchdog&scroll="+Math.round(window.scrollY||0);}' +
+  '},1000);' +
+  'window.__rcLive=function(p){__rcLastLive=Date.now();' +
   'function set(id,v){if(v===null||v===undefined)return true;' +
   'var e=document.getElementById(id);if(!e)return false;' +
   'var sm=e.querySelector?e.querySelector("small"):null;' +
@@ -1591,6 +1635,11 @@ function portCardsHtml() {
     'ফিরিয়ে আনতে হবে।</div></div></div>';
 }
 
+function liveScrollScript() {
+  var y = parseInt(state.liveScrollY, 10) || 0;
+  return y > 0
+    ? '<script>window.scrollTo(0,' + y + ');</' + 'script>' : '';
+}
 function dashboardHtml() {
   if (state.model === 'huawei' && !state.demo) return huaweiDashboardHtml();
   var d = state.dashboard || {};
@@ -1611,11 +1660,11 @@ function dashboardHtml() {
   if (!state.demo) {
     html += '<div class="livebar" data-rc-live="1">' +
       '<span id="rc-livetext">● Live</span>' +
-      '<span class="lt" id="rc-livetime">প্রতি ~২ সেকেন্ডে speed/signal ' +
+      '<span class="lt" id="rc-livetime">প্রতি ~১-২ সেকেন্ডে speed/signal ' +
       'নিজে নিজে update হবে</span></div>' +
       (state.liveFallback
         ? '<div class="warn">এই iPhone-এ সরাসরি live update হচ্ছে না, ' +
-          'তাই প্রতি ~৮ সেকেন্ডে page-টা নতুন করে আসবে। ' +
+          'তাই প্রতি ~২-৩ সেকেন্ডে page-টা নতুন করে আসবে। ' +
           'Refresh চাপলেও সঙ্গে সঙ্গে update হবে।</div>'
         : '');
   }
@@ -1674,7 +1723,8 @@ function dashboardHtml() {
     rowHtml('তাপমাত্রা', d.tempC === null || d.tempC === undefined
       ? 'পাওয়া যায়নি' : esc(d.tempC) + '°C') +
     '</div></div>';
-  return pageShell('Router Control', 'home', html + RC_LIVE_JS);
+  return pageShell('Router Control', 'home', html + RC_LIVE_JS +
+    liveScrollScript());
 }
 
 function rowHtml(k, vHtml) {
@@ -1910,10 +1960,10 @@ function huaweiDashboardHtml() {
   var html = headerHtml('Huawei DG8245W2 • ' + state.ip);
   html += '<div class="livebar" data-rc-live="1">' +
     '<span id="rc-livetext">● Live</span>' +
-    '<span class="lt" id="rc-livetime">প্রতি ~২ সেকেন্ডে speed নিজে নিজে update হবে</span></div>' +
+    '<span class="lt" id="rc-livetime">প্রতি ~১-২ সেকেন্ডে speed নিজে নিজে update হবে</span></div>' +
     (state.liveFallback
       ? '<div class="warn">এই iPhone-এ সরাসরি live update হচ্ছে না, ' +
-        'তাই প্রতি ~৮ সেকেন্ডে page-টা নতুন করে আসবে।</div>' : '');
+        'তাই প্রতি ~২-৩ সেকেন্ডে page-টা নতুন করে আসবে।</div>' : '');
   html += heroHtml({
     kicker: (d.networkType || 'Huawei DG8245W2') + ' · ' +
       (d.operator || 'Huawei DG8245W2'),
@@ -1967,7 +2017,8 @@ function huaweiDashboardHtml() {
     rowHtml('Firmware', val(info.device && info.device.firmware)) +
     rowHtml('Uptime', val(info.device && info.device.uptime)) +
     '</div></div>';
-  return pageShell('Router Control', 'home', html + RC_LIVE_JS);
+  return pageShell('Router Control', 'home', html + RC_LIVE_JS +
+    liveScrollScript());
 }
 
 function huaweiSignalHtml() {
@@ -2855,6 +2906,15 @@ async function handleAction(action, params) {
     }
   }
   if (action === 'refresh') state.demo = false;
+  if (action === 'live-watchdog') {
+    /* Page-side watchdog: no live push acked for >7 s, so the page
+       itself asked for a reload. This self-heals even if the native
+       loop is hung inside evaluateJavaScript. */
+    state.liveFallback = true;
+    state.liveScrollY = parseInt(params.scroll, 10) || 0;
+    diag('Live watchdog', 'page নিজে reload চেয়েছে (scroll ' +
+      state.liveScrollY + ')');
+  }
 
   var logged = state.loggedIn || await trySilentLogin();
   if (!logged) return loginHtml();

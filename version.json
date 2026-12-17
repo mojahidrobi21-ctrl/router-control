@@ -6,8 +6,8 @@
     "notesBn": "নতুন modern Home + Login design, Huawei-র তথ্য (WAN IP, device, live speed) ঠিক করা, দুই router-এরই Port অবস্থা, আর নতুন Speed Test screen (server বেছে speed মাপা + আগের হিসাব)।"
   },
   "ios": {
-    "version": "1.5",
+    "version": "1.6",
     "scriptUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl.js",
-    "notesBn": "নতুন modern Home + Login design, Huawei-র তথ্য (WAN IP, device, live speed) ঠিক করা, দুই router-এরই Port অবস্থা, আর নতুন Speed Test screen (server বেছে speed মাপা + আগের হিসাব) — Android v1.8-এর মতোই, এখন iPhone-এও।"
+    "notesBn": "Live speed ঠিক করা হয়েছে — এখন download/upload speed প্রতি ১-২ সেকেন্ডে নিজে নিজে বদলাবে, Refresh চাপতে হবে না। উপরে ● Live-এর পাশে সময়টাও বদলাতে থাকবে।"
   }
 }

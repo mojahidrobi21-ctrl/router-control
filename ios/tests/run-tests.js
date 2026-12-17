@@ -310,6 +310,7 @@ function makeEnv(router, opts) {
     async loadHTML(html) { this.html = html; this.loadCount++; }
     async evaluateJavaScript(js) {
       this.evalCalls.push(js);
+      if (opts.evalHangs) return new Promise(() => {}); /* never resolves: real-device hang */
       if (opts.evalFails) throw new Error('evaluateJavaScript failed');
       /* Simulate the page-side __rcLive returning true. */
       return true;
@@ -356,6 +357,7 @@ function makeEnv(router, opts) {
   if (opts.speedPlan) sandbox.__RC_SPEED_PLAN = opts.speedPlan;
   sandbox.__RC_LIVE_INTERVAL_MS = opts.liveIntervalMs || 2000;
   sandbox.__RC_LIVE_FALLBACK_MS = opts.liveFallbackMs || 8000;
+  sandbox.__RC_LIVE_ACK_MS = opts.liveAckMs || 1500;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(scriptSrc, sandbox, { filename: 'RouterControl.js' });
@@ -406,7 +408,7 @@ function makeEnv(router, opts) {
       html.includes('.tab{') && html.includes('min-height:48px'));
     ok('no horizontal scroll guard',
       html.includes('overflow-x:hidden'));
-    ok('version label iOS v1.5', html.includes('Router Control iOS v1.5-ios'));
+    ok('version label iOS v1.6', html.includes('Router Control iOS v1.6-ios'));
   }
 
   /* full login + dashboard */
@@ -759,6 +761,31 @@ function makeEnv(router, opts) {
       'fallback reloads dashboard');
     ok('fallback reloads page with Bengali note',
       env.webViews[0].html.includes('সরাসরি live update হচ্ছে না'));
+    env.webViews[0].close();
+    await mainDone;
+  }
+
+  /* evaluateJavaScript HANGS (never resolves, Mojahid's real iPhone):
+     ack timeout must engage the visible reload fallback, not stick */
+  {
+    const router = makeRouter();
+    const env = makeEnv(router, {
+      query: { action: 'login-submit', model: 'zte', ip: '192.168.0.1', password: PASSWORD, remember: '1' },
+      holdPresent: true, liveIntervalMs: 30, liveFallbackMs: 60,
+      liveAckMs: 50, evalHangs: true
+    });
+    const mainDone = env.sandbox.__rcMainPromise;
+    await waitFor(() => env.webViews[0] && env.webViews[0].loadCount >= 3,
+      'ack-timeout fallback reloads dashboard');
+    ok('hung evaluateJavaScript -> ack timeout -> reload fallback',
+      env.webViews[0].html.includes('সরাসরি live update হচ্ছে না'));
+    ok('dashboard carries page-side live watchdog',
+      env.webViews[0].html.includes('live-watchdog') &&
+      env.webViews[0].html.includes('__rcLastLive'));
+    const loadsBefore = env.webViews[0].loadCount;
+    await sleep(300);
+    ok('fallback keeps reloading (speed visibly moves)',
+      env.webViews[0].loadCount > loadsBefore);
     env.webViews[0].close();
     await mainDone;
   }
