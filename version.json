@@ -1,13 +1,13 @@
 {
   "android": {
-    "versionName": "1.8",
-    "versionCode": 9,
-    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.8.apk.b64",
-    "notesBn": "নতুন modern Home + Login design, Huawei-র তথ্য (WAN IP, device, live speed) ঠিক করা, দুই router-এরই Port অবস্থা, আর নতুন Speed Test screen (server বেছে speed মাপা + আগের হিসাব)।"
+    "versionName": "1.9",
+    "versionCode": 10,
+    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.9.apk.b64",
+    "notesBn": "SMS ঠিক করা হয়েছে — এখন নতুন SMS আসবে সবার উপরে। আগে app শুধু এক জায়গা থেকে SMS আনত, তাই SIM-এ বা অন্য জায়গায় থাকা নতুন SMS দেখা যেত না, Refresh দিলেও আসত না। এখন router memory + SIM সব জায়গা থেকে এনে মোট সংখ্যা, নতুন কয়টা আর শেষ আনার সময় দেখাবে।"
   },
   "ios": {
-    "version": "1.6",
+    "version": "1.7",
     "scriptUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl.js",
-    "notesBn": "Live speed ঠিক করা হয়েছে — এখন download/upload speed প্রতি ১-২ সেকেন্ডে নিজে নিজে বদলাবে, Refresh চাপতে হবে না। উপরে ● Live-এর পাশে সময়টাও বদলাতে থাকবে।"
+    "notesBn": "SMS ঠিক করা হয়েছে — এখন নতুন SMS আসবে সবার উপরে। আগে app শুধু এক জায়গা থেকে SMS আনত, তাই SIM-এ বা অন্য জায়গায় থাকা নতুন SMS দেখা যেত না, Refresh দিলেও আসত না। এখন router memory + SIM সব জায়গা থেকে এনে মোট সংখ্যা, নতুন কয়টা আর শেষ আনার সময় দেখাবে।"
   }
 }
