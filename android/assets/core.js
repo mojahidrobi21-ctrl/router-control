@@ -556,6 +556,14 @@
     if (!m) return str(raw) || null;
     return m[3] + '/' + m[2] + '/20' + m[1] + ' ' + m[4] + ':' + m[5];
   }
+  /* Sortable numeric key from the raw ZTE date (0 when unparseable),
+     so the app itself can put the newest SMS first even when the
+     firmware ignores order_by and returns oldest-first. */
+  function smsDateKey(raw) {
+    var m = str(raw).match(/^(\d{2}),(\d{2}),(\d{2}),(\d{2}),(\d{2}),(\d{2})/);
+    if (!m) return 0;
+    return Number('20' + m[1] + m[2] + m[3] + m[4] + m[5] + m[6]);
+  }
   /* v1.4 tolerant SMS parser: {messages:[...]}, {sms_data_total:[...]},
      top-level array, string JSON; field variants; tag/sms_class
      semantics differ per firmware so direction/read are best-effort.
@@ -576,29 +584,86 @@
     return list.map(function (m) {
       m = m || {};
       var tag = str(m.tag), cls = str(m.sms_class);
+      var rawDate = firstStr(m, ['date','time','sms_time']);
       return {
         id: firstStr(m, ['id','msg_id','index']) || null,
         number: firstStr(m, ['number','phone','sender','address','Number']) || null,
         text: decodeSmsContent(firstStr(m, ['content','text','body','message','MessageBody'])),
-        date: formatSmsDate(firstStr(m, ['date','time','sms_time'])),
-        unread: tag === '0' || tag === '1' && cls === '1' || str(m.read) === '0',
+        date: formatSmsDate(rawDate),
+        dateKey: smsDateKey(rawDate),
+        /* tag 0/1 = unread/new on ZTE family (sources vary which),
+           unless it is a sent message (sms_class 4, or class 2) */
+        unread: (tag === '0' || tag === '1') && cls !== '4' && cls !== '2' ||
+          str(m.read) === '0',
         sent: cls === '4' || cls === '2' && tag === '1' || str(m.type) === 'sent'
       };
     }).filter(function (m) { return m.text || m.number; });
   }
-  /* SMS read strategies: capacity first (sms_capacity_info, MC801A
-     documented) tells which store holds messages; then try both
-     stores (mem_store 1=device/NV on some, SIM on others — sources
-     disagree, so try 1,2,0) and tag variants. All read-only. */
-  function smsStrategies() {
-    var base = '/goform/goform_get_cmd_process?isTest=false&cmd=sms_data_total&page=0';
-    function mk(mem, tags, per) {
-      return { label: 'mem_store=' + mem + ' tags=' + tags,
-        path: base + '&data_per_page=' + per + '&mem_store=' + mem +
-          '&tags=' + tags + '&order_by=order+by+id+desc' };
-    }
-    return [mk(1,10,500), mk(2,10,500), mk(0,10,500),
-            mk(1,12,500), mk(2,12,500), mk(1,10,50)];
+  /* SMS read plan (v1.9 fix). Root cause of "new SMS never appear":
+     the old loader stopped at the FIRST variant that returned any
+     messages (mem_store=1, tags=10, page 0 only) and never looked
+     anywhere else, so a new SMS living in the other store (SIM vs
+     device memory), under the other tag filter, or beyond the first
+     page (firmware may cap data_per_page and/or ignore order_by,
+     returning oldest-first) could never show up — Refresh repeated
+     the exact same single query. Now every store/tag combination is
+     queried, every page is walked until an empty or repeated page,
+     and the results are merged, deduplicated and sorted newest
+     first by the app itself. All read-only. */
+  var SMS_PER_PAGE = 500;
+  var SMS_MAX_PAGES = 25;
+  function smsQueryPath(mem, tags, page, per) {
+    return '/goform/goform_get_cmd_process?isTest=false&cmd=sms_data_total' +
+      '&page=' + page + '&data_per_page=' + (per || SMS_PER_PAGE) +
+      '&mem_store=' + mem + '&tags=' + tags +
+      '&order_by=order+by+id+desc';
+  }
+  function smsFetchPlan() {
+    return [
+      { mem: 1, tags: 10 }, { mem: 2, tags: 10 }, { mem: 0, tags: 10 },
+      { mem: 1, tags: 12 }, { mem: 2, tags: 12 }, { mem: 0, tags: 12 }
+    ].map(function (q) {
+      return { mem: q.mem, tags: q.tags,
+        label: 'mem_store=' + q.mem + ' tags=' + q.tags,
+        path: smsQueryPath(q.mem, q.tags, 0) };
+    });
+  }
+  /* Kept for compatibility: first-page paths of the full plan. */
+  function smsStrategies() { return smsFetchPlan(); }
+  /* Identity of one page of results, to stop paging when a firmware
+     ignores the page parameter and repeats page 0 forever. */
+  function smsPageSignature(messages) {
+    return (messages || []).map(function (m) {
+      return str(m.id) + '|' + (m.dateKey || 0);
+    }).join(',');
+  }
+  /* Merge message lists from every store/tag/page: drop duplicates
+     (the same SMS is returned by several variants; ids can collide
+     across stores, so identity is number+date+text, falling back to
+     id when text is empty), then sort newest first. An unread copy
+     wins over a read copy of the same message. */
+  function mergeSmsMessages(lists) {
+    var byKey = {}, out = [];
+    (lists || []).forEach(function (list) {
+      (list || []).forEach(function (m) {
+        if (!m) return;
+        var key = m.text
+          ? 'c|' + str(m.number) + '|' + (m.dateKey || str(m.date)) + '|' + m.text
+          : 'i|' + str(m.id) + '|' + str(m.number) + '|' + (m.dateKey || 0);
+        if (byKey[key]) {
+          if (m.unread && !byKey[key].unread) byKey[key].unread = true;
+          return;
+        }
+        byKey[key] = m;
+        out.push(m);
+      });
+    });
+    out.sort(function (a, b) {
+      if ((b.dateKey || 0) !== (a.dateKey || 0))
+        return (b.dateKey || 0) - (a.dateKey || 0);
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+    return out;
   }
   function parseSmsCapacity(d) {
     d = d || {};
@@ -2074,6 +2139,10 @@
     zteFieldFilled: zteFieldFilled, fetchZteDashboard: fetchZteDashboard,
     deviceStrategies: deviceStrategies, keySummary: keySummary,
     smsStrategies: smsStrategies, parseSmsCapacity: parseSmsCapacity,
+    smsDateKey: smsDateKey, smsQueryPath: smsQueryPath,
+    smsFetchPlan: smsFetchPlan, smsPageSignature: smsPageSignature,
+    mergeSmsMessages: mergeSmsMessages,
+    SMS_PER_PAGE: SMS_PER_PAGE, SMS_MAX_PAGES: SMS_MAX_PAGES,
     encodeSmsBody: encodeSmsBody, smsTimeString: smsTimeString,
     smsSendParams: smsSendParams, smsDeleteParams: smsDeleteParams,
     smsMarkReadParams: smsMarkReadParams, parsePhonebook: parsePhonebook,

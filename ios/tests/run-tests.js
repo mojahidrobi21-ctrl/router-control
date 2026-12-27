@@ -408,7 +408,7 @@ function makeEnv(router, opts) {
       html.includes('.tab{') && html.includes('min-height:48px'));
     ok('no horizontal scroll guard',
       html.includes('overflow-x:hidden'));
-    ok('version label iOS v1.6', html.includes('Router Control iOS v1.6-ios'));
+    ok('version label iOS v1.7', html.includes('Router Control iOS v1.7-ios'));
   }
 
   /* full login + dashboard */
@@ -447,6 +447,10 @@ function makeEnv(router, opts) {
     const smsHtml = await RC.handleAction('sms', {});
     ok('SMS UCS2 Bengali decoded', smsHtml.includes('হ্যালো Robi'));
     ok('SMS capacity shown', smsHtml.includes('না-পড়া'));
+    ok('SMS total + last-fetch time shown (v1.7 fix)',
+      smsHtml.includes('মোট SMS: 1টি') && smsHtml.includes('শেষ আনা:'));
+    ok('SMS deduped across stores/tags (mock repeats same SMS)',
+      (smsHtml.match(/হ্যালো Robi/g) || []).length === 1);
     const wifiHtml = await RC.handleAction('wifi', {});
     ok('Wi-Fi SSID + QR svg rendered',
       wifiHtml.includes('Mojahid WiFi') && wifiHtml.includes('<svg'));

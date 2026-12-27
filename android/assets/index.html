@@ -364,7 +364,7 @@ textarea.finput{min-height:64px;resize:vertical}
 
   <p class="note">🔒 Password শুধু আপনার phone-এই থাকে, কোথাও পাঠানো হয় না।<br>
   Phone অবশ্যই router-এর Wi-Fi-তে থাকতে হবে। আগে browser-এ router-এর page খোলা থাকলে সেটা বন্ধ করুন।</p>
-  <p class="about">Router Control v1.8<br>Developer: <b>Mujahid</b></p>
+  <p class="about">Router Control v1.9<br>Developer: <b>Mujahid</b></p>
   </div>
 </div>
 
@@ -702,7 +702,7 @@ textarea.finput{min-height:64px;resize:vertical}
         <button class="pillbtn" onclick="showDiag()">🩺 সমস্যার তথ্য</button>
       </div>
       <button class="demobtn" onclick="doLogout()">Logout / Router বদলান</button>
-      <p class="about">Router Control v1.8<br>Developer: <b>Mujahid</b><br>
+      <p class="about">Router Control v1.9<br>Developer: <b>Mujahid</b><br>
         <span id="aboutModel"></span></p>
     </section>
   </div>
@@ -869,7 +869,7 @@ async function doLogin() {
   state.demo = false; state.diag = [];
   diag('Router', state.model === 'zte' ? 'ZTE MC801A' : 'Huawei DG8245W2');
   diag('IP', ip);
-  diag('App version', '1.8');
+  diag('App version', '1.9');
   hideLoginError();
   var btn = $('connectBtn');
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Connect হচ্ছে...';
@@ -1567,60 +1567,103 @@ function makeWifiQr() {
 /* ---------- SMS (v1.4: multi-strategy read + documented writes) ---------- */
 var smsCache = [];
 function toggleSmsSend() { $('smsSendBox').classList.toggle('hidden'); }
+var smsLoading = false;
 async function loadSms() {
   var list = $('smsList');
-  if (state.demo) { smsCache = demoSms(); renderSms(smsCache, null); return; }
+  if (state.demo) { smsCache = demoSms(); renderSms(smsCache, null, null); return; }
   if (state.model === 'huawei') {
     list.innerHTML = '<div class="card">Huawei-তে SMS নেই — এই router-এ SIM থাকে না, তাই SMS tab শুধু ZTE-র জন্য।</div>';
     return;
   }
-  list.innerHTML = '<div class="card muted">SMS আনা হচ্ছে... (কয়েকভাবে চেষ্টা করা হচ্ছে)</div>';
-  /* 1) capacity: which store holds messages (documented on MC801A) */
-  var cap = null;
-  var capR = await zteGet('sms_capacity_info', { single: true });
-  if (!capR.error) {
-    cap = C.parseSmsCapacity(capR.data);
-    diag('SMS capacity key', C.keySummary(capR.data));
-  } else diag('SMS capacity', 'ব্যর্থ (' + capR.error + ')');
-  var unreadR = await zteGet('sms_unread_num,sms_dev_unread_num,sms_sim_unread_num');
-  var unread = unreadR.error ? null :
-    C.parseSmsCapacity(unreadR.data).unread;
-  if (unread !== null) $('smsUnreadBadge').innerHTML =
-    unread > 0 ? '<span class="badge">' + unread + ' নতুন</span>' : '';
-  /* 2) read strategies in sequence until messages parse */
-  var strategies = C.smsStrategies();
-  var found = null, anyShape = false, lastError = '';
-  for (var i = 0; i < strategies.length; i++) {
-    var r = await http('GET', strategies[i].path + '&_=' + Date.now(),
-      null, C.zteAjaxHeaders(state.ip));
-    if (r.error) { lastError = r.error;
-      diag('SMS ' + strategies[i].label, 'ব্যর্থ (' + r.error + ')'); continue; }
-    var parsed = C.parseJsonTolerant(r.body);
-    var messages = parsed.ok ? C.parseZteSms(parsed.data) : null;
-    diag('SMS ' + strategies[i].label,
-      'HTTP ' + r.status + ' key: ' + (parsed.ok ? C.keySummary(parsed.data) : 'JSON না') +
-      ' | message: ' + (messages === null ? 'shape নেই' : messages.length + 'টি'));
-    if (messages !== null) {
-      anyShape = true;
-      if (messages.length) { found = messages; break; }
+  if (smsLoading) return;
+  smsLoading = true;
+  list.innerHTML = '<div class="card muted">SMS আনা হচ্ছে... (router memory + SIM, সব জায়গা থেকে)</div>';
+  try {
+    /* 1) capacity + unread counters (documented on MC801A) */
+    var cap = null;
+    var capR = await zteGet('sms_capacity_info', { single: true });
+    if (!capR.error) {
+      cap = C.parseSmsCapacity(capR.data);
+      diag('SMS capacity key', C.keySummary(capR.data));
+    } else diag('SMS capacity', 'ব্যর্থ (' + capR.error + ')');
+    var unreadR = await zteGet('sms_unread_num,sms_dev_unread_num,sms_sim_unread_num');
+    var routerUnread = unreadR.error ? null :
+      C.parseSmsCapacity(unreadR.data).unread;
+    /* 2) v1.9: query EVERY store/tag variant and walk EVERY page,
+       then merge. The old loader stopped at the first variant with
+       any messages, so new SMS in the other store / tag filter /
+       later page never appeared, even on Refresh. Every request is
+       a fresh router query (cache-buster), never a cached list. */
+    var plan = C.smsFetchPlan();
+    var lists = [], anyShape = false, lastError = '', totalFetched = 0;
+    for (var i = 0; i < plan.length; i++) {
+      var seenPages = {}, planCount = 0, planPages = 0, planError = '';
+      for (var page = 0; page < C.SMS_MAX_PAGES; page++) {
+        var path = C.smsQueryPath(plan[i].mem, plan[i].tags, page) +
+          '&_=' + Date.now() + '_' + i + '_' + page;
+        var r = await http('GET', path, null, C.zteAjaxHeaders(state.ip));
+        if (r.error) { planError = r.error; lastError = r.error; break; }
+        var parsed = C.parseJsonTolerant(r.body);
+        var messages = parsed.ok ? C.parseZteSms(parsed.data) : null;
+        if (messages === null) break; /* shape not supported here */
+        anyShape = true;
+        if (!messages.length) break; /* last page reached */
+        var sig = C.smsPageSignature(messages);
+        if (seenPages[sig]) break; /* firmware repeats page 0 */
+        seenPages[sig] = true;
+        lists.push(messages);
+        planCount += messages.length;
+        planPages++;
+        totalFetched += messages.length;
+        /* A short page is normally the last one, but some firmwares
+           cap data_per_page below what we asked, so only an empty
+           or repeated page (checked above) ends the walk. */
+      }
+      diag('SMS ' + plan[i].label,
+        planError ? 'ব্যর্থ (' + planError + ')'
+          : planCount + 'টি (' + planPages + ' page)');
     }
-  }
-  if (found) { smsCache = found; renderSms(found, cap); return; }
-  if (anyShape) { smsCache = []; renderSms([], cap); return; }
-  list.innerHTML = '<div class="card">SMS আনা যায়নি। ' +
-    (lastError ? esc(netErrorText(lastError)) :
-      'Router সাড়া দিয়েছে কিন্তু SMS-এর তথ্য এই app পড়তে পারেনি। ' +
-      'More → “সমস্যার তথ্য”-এর screenshot পাঠালে কারণ বোঝা যাবে।') + '</div>';
+    var merged = C.mergeSmsMessages(lists);
+    var listUnread = merged.filter(function (m) { return m.unread; }).length;
+    var unread = routerUnread === null ? listUnread
+      : Math.max(routerUnread, listUnread);
+    diag('SMS মোট', merged.length + 'টি (আনা ' + totalFetched +
+      'টি, নতুন/না-পড়া ' + unread + 'টি)');
+    $('smsUnreadBadge').innerHTML =
+      unread > 0 ? '<span class="badge">' + unread + ' নতুন</span>' : '';
+    if (merged.length || anyShape) {
+      smsCache = merged;
+      renderSms(merged, cap,
+        { unread: unread, fetchedAt: new Date() });
+      return;
+    }
+    list.innerHTML = '<div class="card">SMS আনা যায়নি। ' +
+      (lastError ? esc(netErrorText(lastError)) :
+        'Router সাড়া দিয়েছে কিন্তু SMS-এর তথ্য এই app পড়তে পারেনি। ' +
+        'More → “সমস্যার তথ্য”-এর screenshot পাঠালে কারণ বোঝা যাবে।') + '</div>';
+  } finally { smsLoading = false; }
 }
-function renderSms(messages, cap) {
+function renderSms(messages, cap, meta) {
   var list = $('smsList');
   var head = '';
+  var rows = '';
+  if (meta) {
+    var t = meta.fetchedAt;
+    var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2),
+        ss = ('0' + t.getSeconds()).slice(-2);
+    rows += '<div class="kv"><span class="k">মোট SMS</span>' +
+      '<span class="v">' + messages.length + 'টি' +
+      (meta.unread > 0 ? ' • নতুন ' + meta.unread + 'টি' : '') + '</span></div>' +
+      '<div class="kv"><span class="k">শেষ আনা হয়েছে</span>' +
+      '<span class="v">' + hh + ':' + mm + ':' + ss + '</span></div>';
+  }
   if (cap && (cap.nvReceived !== null || cap.simReceived !== null)) {
-    head = '<div class="card"><div class="kv"><span class="k">Router memory-তে SMS</span>' +
+    rows += '<div class="kv"><span class="k">Router memory-তে SMS</span>' +
       '<span class="v">' + na(cap.nvReceived) + 'টি</span></div>' +
       '<div class="kv"><span class="k">SIM-এ SMS</span><span class="v">' +
-      na(cap.simReceived) + 'টি</span></div></div>';
+      na(cap.simReceived) + 'টি</span></div>';
   }
+  if (rows) head = '<div class="card">' + rows + '</div>';
   if (!messages.length) {
     list.innerHTML = head + '<div class="card">কোনো SMS পাওয়া যায়নি। ' +
       'Router-এর নিজের page-এ SMS দেখা গেলে More → “সমস্যার তথ্য”-এর screenshot পাঠান।</div>';
@@ -2799,7 +2842,7 @@ function demoSms() {
 
 
 /* ---------- GitHub update (v1.6) ---------- */
-var APP_VERSION_CODE = 9;
+var APP_VERSION_CODE = 10;
 var updateWaiters = {}, updateSeq = 0, pendingUpdate = null;
 window.__updateCb = function (id, ok, body, error) {
   var w = updateWaiters[id]; if (!w) return; delete updateWaiters[id];
@@ -2838,7 +2881,7 @@ async function checkUpdate(manual) {
   var info = C.parseVersionJson(r.body);
   if (!info) { if (manual) toast('Update-এর তথ্য পড়া যায়নি।'); return; }
   if (!C.androidUpdateAvailable(info, APP_VERSION_CODE)) {
-    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.8)। ✅';
+    if (status) status.textContent = 'আপনার app-ই সর্বশেষ version (v1.9)। ✅';
     if (manual) toast('আপনার app-ই সর্বশেষ version। ✅');
     return;
   }

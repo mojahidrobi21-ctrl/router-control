@@ -18,7 +18,7 @@
    ===================================================================== */
 
 var C = (typeof RCCore !== 'undefined') ? RCCore : null;
-var RC_VERSION = '1.6-ios';
+var RC_VERSION = '1.7-ios';
 var SCRIPT_NAME = 'Router Control';
 
 var state = {
@@ -34,6 +34,8 @@ var state = {
   devices: null,
   sms: null,
   smsCapacity: null,
+  smsFetchedAt: 0,
+  smsUnread: null,
   wifiAps: null,
   message: '',
   demo: false,
@@ -1143,27 +1145,50 @@ async function fetchSms() {
     diag('SMS capacity', C.keySummary(cap.data));
   }
   var unread = await zteGet('sms_unread_num,sms_dev_unread_num,sms_sim_unread_num');
+  var routerUnread = null;
   if (!unread.error) {
+    routerUnread = C.parseSmsCapacity(unread.data).unread;
     if (!state.smsCapacity) state.smsCapacity = {};
-    state.smsCapacity.unread = C.parseSmsCapacity(unread.data).unread;
+    state.smsCapacity.unread = routerUnread;
   }
-  var strategies = C.smsStrategies();
-  for (var i = 0; i < strategies.length; i++) {
-    var path = strategies[i].path + '&_=' + Date.now();
-    var r = await httpReq('GET', path, null, C.zteAjaxHeaders(state.ip));
-    if (r.error) {
-      diag('SMS ' + strategies[i].label, 'ব্যর্থ (' + r.error + ')');
-      if (r.error === 'unreachable' || r.error === 'timeout') break;
-      continue;
+  /* v1.7 fix: query EVERY store/tag variant and walk EVERY page,
+     then merge + sort newest first. The old loader stopped at the
+     first variant with any messages, so new SMS in the other store
+     / tag filter / later page never appeared, even on Refresh.
+     Every request is a fresh router query (cache-buster). */
+  var plan = C.smsFetchPlan();
+  var lists = [], totalFetched = 0;
+  for (var i = 0; i < plan.length; i++) {
+    var seenPages = {}, planCount = 0, planPages = 0, planError = '';
+    for (var page = 0; page < C.SMS_MAX_PAGES; page++) {
+      var path = C.smsQueryPath(plan[i].mem, plan[i].tags, page) +
+        '&_=' + Date.now() + '_' + i + '_' + page;
+      var r = await httpReq('GET', path, null, C.zteAjaxHeaders(state.ip));
+      if (r.error) { planError = r.error; break; }
+      var parsed = C.parseJsonTolerant(r.body);
+      if (!parsed.ok) break;
+      var messages = C.parseZteSms(parsed.data);
+      if (messages === null || !messages.length) break;
+      var sig = C.smsPageSignature(messages);
+      if (seenPages[sig]) break; /* firmware repeats page 0 */
+      seenPages[sig] = true;
+      lists.push(messages);
+      planCount += messages.length;
+      planPages++;
+      totalFetched += messages.length;
     }
-    var parsed = C.parseJsonTolerant(r.body);
-    if (!parsed.ok) { diag('SMS ' + strategies[i].label, 'JSON না'); continue; }
-    var messages = C.parseZteSms(parsed.data) || [];
-    diag('SMS ' + strategies[i].label,
-      messages.length + 'টি; key: ' + C.keySummary(parsed.data));
-    if (messages.length) { state.sms = messages; return { ok: true }; }
+    diag('SMS ' + plan[i].label,
+      planError ? 'ব্যর্থ (' + planError + ')'
+        : planCount + 'টি (' + planPages + ' page)');
+    if (planError === 'unreachable' || planError === 'timeout') break;
   }
-  state.sms = [];
+  state.sms = C.mergeSmsMessages(lists);
+  var listUnread = state.sms.filter(function (m) { return m.unread; }).length;
+  state.smsUnread = routerUnread === null ? listUnread
+    : Math.max(routerUnread, listUnread);
+  state.smsFetchedAt = Date.now();
+  diag('SMS মোট', state.sms.length + 'টি (আনা ' + totalFetched +
+    'টি, নতুন/না-পড়া ' + state.smsUnread + 'টি)');
   return { ok: true };
 }
 
@@ -1801,7 +1826,18 @@ function smsHtml() {
   var html = headerHtml('SMS • ZTE MC801A');
   var cap = state.smsCapacity || {};
   var capParts = [];
-  if (cap.unread !== null && cap.unread !== undefined) capParts.push('না-পড়া: ' + cap.unread + 'টি');
+  var smsCount = (state.sms || []).length;
+  capParts.push('মোট SMS: ' + smsCount + 'টি');
+  var unreadShown = state.smsUnread !== null && state.smsUnread !== undefined
+    ? state.smsUnread : cap.unread;
+  if (unreadShown !== null && unreadShown !== undefined && unreadShown > 0)
+    capParts.push('নতুন/না-পড়া: ' + unreadShown + 'টি');
+  if (state.smsFetchedAt) {
+    var ft = new Date(state.smsFetchedAt);
+    capParts.push('শেষ আনা: ' + ('0' + ft.getHours()).slice(-2) + ':' +
+      ('0' + ft.getMinutes()).slice(-2) + ':' +
+      ('0' + ft.getSeconds()).slice(-2));
+  }
   if (cap.nvTotal !== null && cap.nvTotal !== undefined) capParts.push('Router-এ মোট: ' + cap.nvTotal + 'টি');
   if (cap.simTotal !== null && cap.simTotal !== undefined) capParts.push('SIM-এ মোট: ' + cap.simTotal + 'টি');
   if (capParts.length) html += '<p class="muted">' + esc(capParts.join(' • ')) + '</p>';

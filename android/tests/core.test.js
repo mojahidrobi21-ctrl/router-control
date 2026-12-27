@@ -871,3 +871,46 @@ console.log('core.test.js v1.2 additions: PASSED');
   assert.strictEqual(C.SPEED_SERVERS[0].kind, 'cloudflare');
   console.log('core.test.js v1.8 additions: PASSED');
 })();
+
+/* ---- v1.9 SMS fix: new SMS must appear (all stores/pages, newest first) ---- */
+(() => {
+  const assert = require('assert');
+  const C = require('../assets/core.js');
+  const msg = (id, number, text, date, tag) => ({ id, number, text, date, tag: tag || '2' });
+  // plan covers both stores + both tag filters, page walk parameters
+  const plan = C.smsFetchPlan();
+  assert.strictEqual(plan.length, 6);
+  assert.ok(plan.some(q => q.mem === 1 && q.tags === 10));
+  assert.ok(plan.some(q => q.mem === 2 && q.tags === 10));
+  assert.ok(C.smsQueryPath(2, 10, 3).includes('page=3'));
+  assert.ok(C.smsQueryPath(2, 10, 3).includes('mem_store=2'));
+  assert.ok(C.smsQueryPath(2, 10, 3).includes('order_by=order+by+id+desc'));
+  // simulated firmware: mem_store=1 page0 = oldest only (order_by ignored,
+  // per-page capped), page1 = newer; mem_store=2 holds the newest unread.
+  const store1p0 = C.parseZteSms({ messages: [
+    msg('1', 'Robi', 'old one', '26,12,01,09,00,00,+6'),
+    msg('2', 'Robi', 'old two', '26,12,02,09,00,00,+6')] });
+  const store1p1 = C.parseZteSms({ messages: [
+    msg('3', 'Robi', 'newer', '26,12,20,09,00,00,+6')] });
+  const store2 = C.parseZteSms({ messages: [
+    msg('1', '01800000000', 'brand new unread', '26,12,27,18,00,00,+6', '1')] });
+  const dupOfStore1 = C.parseZteSms({ messages: [
+    msg('1', 'Robi', 'old one', '26,12,01,09,00,00,+6')] });
+  const merged = C.mergeSmsMessages([store1p0, store1p1, store2, dupOfStore1]);
+  assert.strictEqual(merged.length, 4); // duplicate dropped, id collision kept
+  assert.strictEqual(merged[0].text, 'brand new unread'); // newest on top
+  assert.strictEqual(merged[0].unread, true);
+  assert.strictEqual(merged[3].text, 'old one');
+  // unread copy wins over read copy of same message
+  const m2 = C.mergeSmsMessages([
+    C.parseZteSms({ messages: [msg('5', 'Robi', 'same', '26,12,27,10,00,00,+6', '2')] }),
+    C.parseZteSms({ messages: [msg('5', 'Robi', 'same', '26,12,27,10,00,00,+6', '1')] })]);
+  assert.strictEqual(m2.length, 1);
+  assert.strictEqual(m2[0].unread, true);
+  // page-repeat detection (firmware ignoring page param)
+  assert.strictEqual(C.smsPageSignature(store1p0), C.smsPageSignature(store1p0.slice()));
+  assert.notStrictEqual(C.smsPageSignature(store1p0), C.smsPageSignature(store1p1));
+  assert.strictEqual(C.smsDateKey('26,12,27,18,00,00,+6'), 20261227180000);
+  assert.strictEqual(C.smsDateKey('garbage'), 0);
+  console.log('core.test.js v1.9 SMS additions: PASSED');
+})();
