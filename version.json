@@ -1,9 +1,9 @@
 {
   "android": {
-    "versionName": "2.7",
-    "versionCode": 18,
-    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v2.7.apk.b64",
-    "notesBn": "4G Dongle (UFI) login ঠিক করা হয়েছে — app এখন dongle panel-এর আসল পথ (/api/json) দিয়েই login করবে। ZTE আর Huawei আগের মতোই আছে।"
+    "versionName": "2.8",
+    "versionCode": 19,
+    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v2.8.apk.b64",
+    "notesBn": "4G Dongle (UFI)-এর data ঠিক করা হয়েছে — Home/Device/Wi-Fi-তে signal, device list আর live download/upload speed (KB/s) আসবে। ZTE আর Huawei আগের মতোই আছে।"
   },
   "ios": {
     "version": "1.7",
