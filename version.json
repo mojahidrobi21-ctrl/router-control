@@ -1,9 +1,9 @@
 {
   "android": {
-    "versionName": "1.9",
-    "versionCode": 10,
-    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v1.9.apk.b64",
-    "notesBn": "SMS ঠিক করা হয়েছে — এখন নতুন SMS আসবে সবার উপরে। আগে app শুধু এক জায়গা থেকে SMS আনত, তাই SIM-এ বা অন্য জায়গায় থাকা নতুন SMS দেখা যেত না, Refresh দিলেও আসত না। এখন router memory + SIM সব জায়গা থেকে এনে মোট সংখ্যা, নতুন কয়টা আর শেষ আনার সময় দেখাবে।"
+    "versionName": "2.3",
+    "versionCode": 14,
+    "apkUrl": "https://raw.githubusercontent.com/mojahidrobi21-ctrl/router-control/main/releases/RouterControl-v2.3.apk.b64",
+    "notesBn": "4G Dongle (UFI) যোগ হয়েছে — Router Control-এ এখন তিনটা router: ZTE, Huawei আর dongle। Dongle-এর login শুধু password দিয়ে, app নিজে dongle-এর panel থেকে সঠিক পথ খুঁজে নেবে। ZTE আর Huawei আগের মতোই আছে।"
   },
   "ios": {
     "version": "1.7",
